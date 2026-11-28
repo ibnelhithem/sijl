@@ -18,7 +18,7 @@ from __future__ import annotations
 import difflib
 import re
 import tomllib
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields
 from datetime import date
 from pathlib import Path
@@ -280,7 +280,12 @@ def _choices(given: Iterable[Setting]) -> list[tuple[Setting, ...]]:
 
 def _conflict(choices: list[tuple[Setting, ...]], name: Callable[[Setting], str]) -> str:
     """'--last and --quarter both set the period — choose one', in one layer's own words."""
-    labels = ["/".join(name(s) for s in choice) for choice in choices]
+    return period_conflict(["/".join(name(s) for s in choice) for choice in choices])
+
+
+def period_conflict(labels: Sequence[str]) -> str:
+    """The error for two or more period choices at once, named by `labels`: also what
+    `sijl identities --all-time` says, as `--all-time` is a flag, not a setting."""
     if len(labels) == 2:
         return f"{labels[0]} and {labels[1]} both set the period — choose one"
     return f"{', '.join(labels[:-1])} and {labels[-1]} all set the period — choose one"

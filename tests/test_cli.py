@@ -36,7 +36,15 @@ def test_python_dash_m_runs_the_same_cli() -> None:
     assert completed.stdout == f"sijl {__version__}\n"
 
 
-COMMANDS = (["report"], ["digest"], ["repos"], ["ask"], ["config", "show"], ["ai", "status"])
+COMMANDS = (
+    ["report"],
+    ["digest"],
+    ["repos"],
+    ["identities"],
+    ["ask"],
+    ["config", "show"],
+    ["ai", "status"],
+)
 
 
 def help_text(*command: str) -> str:
@@ -58,10 +66,12 @@ def test_help_fits_80_columns_and_never_cuts_a_flag_name() -> None:
 def test_command_help_is_wrapped_by_the_terminal_not_the_source() -> None:
     """A docstring's own line breaks would cut sentences in two: each paragraph is one line,
     wrapped at the terminal's width."""
-    listing = help_text()
-    assert "report  Summarise the commits you authored in a period, as Markdown." in listing
-    assert "digest  Write your period's evidence as compact text with ids to cite." in listing
-    for function in (cli.report, cli.digest_command, cli.repos, cli.ask_command, cli.ai_status):
+    lines = [" ".join(line.split()) for line in help_text().splitlines()]  # any column width
+    assert "report Summarise the commits you authored in a period, as Markdown." in lines
+    assert "digest Write your period's evidence as compact text with ids to cite." in lines
+    assert "repos List the repositories Sijl finds, and each path it did not scan." in lines
+    commands = (cli.report, cli.digest_command, cli.repos, cli.identities, cli.ask_command)
+    for function in (*commands, cli.ai_status):
         for paragraph in (function.__doc__ or "").split("\n\n"):
             assert "\n" not in paragraph, function.__name__
 

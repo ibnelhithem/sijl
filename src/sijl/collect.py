@@ -316,6 +316,19 @@ def read_people(git: GitRunner, repo: Repo) -> set[tuple[str, str]]:
     return parse_people_z(out)
 
 
+def user_email(git: GitRunner, repo: Repo) -> str:
+    """The address git commits with in `repo`: `git config user.email`, asked so that every
+    scope and `includeIf` count the way git itself reads them (never parsed here), or "" when it
+    is not set (git exits 1). It only marks a row of `sijl identities`; it is never counted."""
+    try:
+        out = git.run(repo.path, "config", "--null", "--get", "user.email")
+    except GitError as exc:
+        if exc.returncode == 1:  # not set: not an error here
+            return ""
+        raise
+    return out.decode("utf-8", "replace").partition("\0")[0].strip()
+
+
 def not_reached_from(
     git: GitRunner, repo: Repo, shas: Sequence[str], excluded: Sequence[str]
 ) -> set[str]:
