@@ -5,8 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report this. Please do not paste a whole report, digest
-        or config file: they hold your work history, email addresses and colleagues' names.
+        Thanks for taking the time to report this. Please do not paste a whole report, digest,
+        `sijl identities` listing or config file: they hold your work history, email addresses
+        and colleagues' names.
         A few lines, with names and paths replaced, are enough.
   - type: textarea
     id: what-happened

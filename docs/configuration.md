@@ -65,9 +65,10 @@ ssh_aliases = true                 # false: never ask ssh what a shortcut name l
 ```
 
 Only `identity.emails`, a folder (`scan.roots`) or a repository (`scan.repos`), and a period are
-needed for a report; everything else has a default. To find the address your commits use, run
-`git log -5 --format=%ae` inside one of your repositories — Sijl matches addresses exactly, so
-write every one you have committed with.
+needed for a report; everything else has a default. To find the addresses your commits use, run
+`sijl identities` ([docs](identities.md)): it lists every author address in your repositories and
+what each would add to the report, also before any address is configured. Sijl matches
+addresses exactly, so write every one you have committed with.
 
 The period can be written in any one of these ways — pick exactly one:
 
