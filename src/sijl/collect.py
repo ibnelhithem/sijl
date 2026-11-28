@@ -40,7 +40,7 @@ from sijl.git import (
     parse_people_z,
     parse_worktrees_z,
 )
-from sijl.identity import IdentitySet
+from sijl.identity import Matcher
 from sijl.models import (
     GITHUB_WEB_EMAIL,
     Delivery,
@@ -263,7 +263,7 @@ def mainline_merges(
 
 
 def github_commits(
-    history: Sequence[RawCommit], heads: Sequence[str], since: date, identities: IdentitySet
+    history: Sequence[RawCommit], heads: Sequence[str], since: date, identities: Matcher
 ) -> tuple[RawCommit, ...]:
     """Your one-parent commits that GitHub committed (`noreply@github.com`) at one instant on each
     default branch's first-parent chain — where "Squash and merge" puts them — dated on `since`
@@ -367,7 +367,7 @@ class _Read:
 
 def collect(
     repos: Sequence[Repo],
-    identities: IdentitySet,
+    identities: Matcher,
     window: Window,
     git: GitRunner,
     *,
