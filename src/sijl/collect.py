@@ -40,7 +40,7 @@ from sijl.git import (
     parse_people_z,
     parse_worktrees_z,
 )
-from sijl.identity import IdentitySet
+from sijl.identity import Matcher
 from sijl.models import (
     GITHUB_WEB_EMAIL,
     Delivery,
@@ -263,7 +263,7 @@ def mainline_merges(
 
 
 def github_commits(
-    history: Sequence[RawCommit], heads: Sequence[str], since: date, identities: IdentitySet
+    history: Sequence[RawCommit], heads: Sequence[str], since: date, identities: Matcher
 ) -> tuple[RawCommit, ...]:
     """Your one-parent commits that GitHub committed (`noreply@github.com`) at one instant on each
     default branch's first-parent chain — where "Squash and merge" puts them — dated on `since`
@@ -314,6 +314,19 @@ def read_people(git: GitRunner, repo: Repo) -> set[tuple[str, str]]:
         repo.path, "log", "--all", "-z", "--no-color", "--no-decorate", f"--format={PEOPLE_FORMAT}"
     )
     return parse_people_z(out)
+
+
+def user_email(git: GitRunner, repo: Repo) -> str:
+    """The address git commits with in `repo`: `git config user.email`, asked so that every
+    scope and `includeIf` count the way git itself reads them (never parsed here), or "" when it
+    is not set (git exits 1). It only marks a row of `sijl identities`; it is never counted."""
+    try:
+        out = git.run(repo.path, "config", "--null", "--get", "user.email")
+    except GitError as exc:
+        if exc.returncode == 1:  # not set: not an error here
+            return ""
+        raise
+    return out.decode("utf-8", "replace").partition("\0")[0].strip()
 
 
 def not_reached_from(
@@ -367,7 +380,7 @@ class _Read:
 
 def collect(
     repos: Sequence[Repo],
-    identities: IdentitySet,
+    identities: Matcher,
     window: Window,
     git: GitRunner,
     *,

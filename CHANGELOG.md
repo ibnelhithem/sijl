@@ -9,6 +9,10 @@ New entries go under **[Unreleased]**; a release moves them under the new versio
 
 ## [Unreleased]
 
+### Added
+
+- `sijl identities` lists every author address in your repositories, with its commits in the period and what adding it to `identity.emails` would add to your report, counted the way `sijl report` counts. It works before any address is configured, marks the address git commits with (`user.email`), and prints `--json` too. `--all-time` reads the whole history.
+
 ## [1.0.2] - 2026-10-22
 
 ### Changed

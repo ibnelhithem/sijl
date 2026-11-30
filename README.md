@@ -99,10 +99,9 @@ More, including installing from a downloaded wheel: [docs/install.md](docs/insta
    last = "6m"                     # or quarter = "2026Q3", half = "2026H1", year = 2026
    ```
 
-   Not sure which addresses you commit with? Inside one of your repositories,
-   `git log -5 --format=%ae` shows them. Use exactly those, and list them all (a work address,
-   a personal one, GitHub's `…@users.noreply.github.com`). Every setting:
-   [docs/configuration.md](docs/configuration.md).
+   Not sure which addresses you commit with? Step 2 lists them. Use exactly those, and list
+   them all (a work address, a personal one, GitHub's `…@users.noreply.github.com`). Every
+   setting: [docs/configuration.md](docs/configuration.md).
 
 2. **Check what it will read:**
 
@@ -111,7 +110,15 @@ More, including installing from a downloaded wheel: [docs/install.md](docs/insta
    ```
 
    Every repository it found, once each, and every folder it skipped, with the reason
-   ([docs/repos.md](docs/repos.md)).
+   ([docs/repos.md](docs/repos.md)). Then check which addresses your commits use:
+
+   ```bash
+   sijl identities
+   ```
+
+   Every author address in those repositories, with its commits in the period and what adding
+   it to `emails` would add to your report. It works before any address is configured, and it
+   lists your colleagues too: add only your own ([docs/identities.md](docs/identities.md)).
 
 3. **Write the report:**
 
@@ -168,7 +175,7 @@ marked. More: [docs/ai.md](docs/ai.md).
 | You see | What it means |
 |---|---|
 | `no git repository found` (exit 3) | Nothing under your roots is a repository Sijl can read. Run `sijl repos` to see what it searched and why each folder was skipped; point `roots` at the folder that *contains* your repositories. |
-| The report says "No commits by … were found" | Your emails do not match your commits exactly. Run `git log -5 --format=%ae` in a repository and copy those addresses into `emails` — all of them. |
+| The report says "No commits by … were found" | Your emails do not match your commits exactly. Run `sijl identities` with the same period: it lists every address in your commits and what each would add. Copy your own into `emails` — all of them. |
 | `--out … would write into the scanned repository …` (exit 2) | You ran it inside a repository with a relative path. Run it from your home folder, or give the full path the message suggests. |
 | `sijl: command not found` | Run `uv tool update-shell` and open a new terminal. |
 
@@ -184,11 +191,14 @@ the setting) · **3** no repository found · **4** AI is off, failed or gave no 
   you what will be sent and getting your yes.
 - Reports and digests are files you choose to write; they contain your work history, so treat
   them like any other personal document.
+- `sijl identities` prints the names and addresses of everyone who committed in your
+  repositories, colleagues included. It is only shown in your terminal: do not paste it anywhere
+  public.
 
 ## Documentation
 
-[docs/](docs/README.md) — install, configuration, the report, `sijl repos`, `sijl digest`,
-`sijl ask`. Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Changes: [CHANGELOG.md](CHANGELOG.md).
+[docs/](docs/README.md) — install, configuration, the report, `sijl repos`,
+`sijl identities`, `sijl digest`, `sijl ask`. Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 

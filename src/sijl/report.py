@@ -32,13 +32,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from sijl.aggregate import Categorise, Insights, MonthTotal, Streak, TicketTotal, aggregate
+from sijl.authors import Listing, listing
 from sijl.classify import review_category
-from sijl.collect import Collection, RepoCommits, collect
+from sijl.collect import Collection, RepoCommits, collect, user_email
 from sijl.deliveries import TicketsOf, find_deliveries, no_tickets
 from sijl.discover import DEFAULT_MAX_DEPTH, discover
 from sijl.git import GitRunner, SshRunner
-from sijl.identity import IdentitySet
-from sijl.models import BOTH, LINKED, PROMOTED, Delivery, Lines, RawCommit, Reach, Skipped
+from sijl.identity import EVERYONE, IdentitySet, Matcher
+from sijl.models import BOTH, LINKED, PROMOTED, Delivery, Lines, RawCommit, Reach, Repo, Skipped
 from sijl.normalize import collapse
 from sijl.remotes import UNKNOWN_HOST, UNREADABLE, Forges, HostResolver, Links, link_commits
 from sijl.squash import link_squashes
@@ -150,6 +151,58 @@ class Report:
         return sorted(found, key=lambda item: (-len(item[1]), item[0].repo.name))
 
 
+def counted(
+    repos: Sequence[Repo],
+    identities: Matcher,
+    window: Window,
+    git: GitRunner,
+    *,
+    include_worktrees: bool = False,
+    dedupe: str = "key",
+) -> Collection:
+    """The commits `identities` wrote in `repos`, counted by the report's rules: the period by
+    author day, no merge commits, once across clones (collect.py) and across rebased and
+    cherry-picked copies (normalize.py). The report starts from it with your addresses;
+    `sijl identities` with `EVERYONE`, so the two count the same way by construction. GitHub
+    squash merges are linked later, by the report alone (`link_squashes`)."""
+    collection = collect(repos, identities, window, git, include_worktrees=include_worktrees)
+    return collapse(collection, git, dedupe=dedupe)
+
+
+def build_listing(
+    *,
+    roots: Sequence[Path],
+    paths: Sequence[Path],
+    configured: IdentitySet | None,
+    window: Window,
+    git: GitRunner,
+    max_depth: int = DEFAULT_MAX_DEPTH,
+    include_worktrees: bool = False,
+    dedupe: str = "key",
+) -> Listing:
+    """What `sijl identities` lists: every author's commits in the folders, counted the way the
+    report counts them (`counted()` with `EVERYONE`), one row per address (authors.py), and the
+    `user.email` git commits with in each repository read, which marks a row and is never
+    counted. `configured` is None when no address is configured yet. Costs one more git call
+    per repository than the report's first pass; nothing is written."""
+    found = discover(roots, paths, git, max_depth=max_depth)
+    collection = counted(
+        found.repos, EVERYONE, window, git, include_worktrees=include_worktrees, dedupe=dedupe
+    )
+    marks: Counter[str] = Counter()
+    for held in collection.repos:
+        address = user_email(git, held.repo)
+        if address:
+            marks[address.casefold()] += 1
+    return listing(
+        collection,
+        configured,
+        window=window,
+        user_email=marks,
+        not_scanned=found.skipped + collection.skipped,
+    )
+
+
 def build_report(
     *,
     roots: Sequence[Path],
@@ -172,8 +225,9 @@ def build_report(
     `tickets_of` finds ticket keys in a delivery's branch, title and message; by default the
     keys of `jira_projects` (`tickets.ticket_finder()`), none when no project is named."""
     found = discover(roots, paths, git, max_depth=max_depth)
-    collection = collect(found.repos, identities, window, git, include_worktrees=include_worktrees)
-    collection = collapse(collection, git, dedupe=dedupe)
+    collection = counted(
+        found.repos, identities, window, git, include_worktrees=include_worktrees, dedupe=dedupe
+    )
     if tickets_of is None:  # a delivery's tickets: the keys of your Jira projects
         tickets_of = ticket_finder(jira_projects) if jira_projects else no_tickets
     collection = find_deliveries(collection, identities, window, git, tickets_of=tickets_of)

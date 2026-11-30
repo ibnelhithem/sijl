@@ -9,6 +9,8 @@ How to install Sijl, set it up and read what it gives you. Start with the
   and flag, and which one wins.
 - [Which repositories Sijl reads — `sijl repos`](repos.md) — what is found, what is skipped and
   why.
+- [Which addresses your commits use — `sijl identities`](identities.md) — every author address,
+  its commits in the period, and what adding it to `identity.emails` would add to your report.
 - [The report — `sijl report`](report.md) — every section of the Markdown report, periods,
   tickets, deliveries, links, your own template, and where `--out` may write.
 - [Asking Claude Code with the digest — `sijl digest`](digest.md) — the free route: the

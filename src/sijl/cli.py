@@ -39,6 +39,8 @@ import typer
 from sijl import __version__, ai, citations
 from sijl import ask as asking
 from sijl import digest as digests
+from sijl.authors import listing_json as identities_json
+from sijl.authors import render_listing as identities_text
 from sijl.classify import categoriser
 from sijl.config import (
     PERIOD_FIELDS,
@@ -46,6 +48,7 @@ from sijl.config import (
     ConfigError,
     Loaded,
     load_settings,
+    period_conflict,
     render_sources,
 )
 from sijl.discover import discover, listing_json, render_listing
@@ -58,11 +61,12 @@ from sijl.redact import Redactor
 from sijl.remotes import Forges
 from sijl.render.markdown import CustomTemplate, check, read_template, render_report
 from sijl.render.safety import TemplateProblem
-from sijl.report import Report, build_report
+from sijl.report import Report, build_listing, build_report
 from sijl.text import printable, printable_block
-from sijl.window import NoPeriod
+from sijl.window import NoPeriod, Window
 
 EXIT_GIT, EXIT_USAGE, EXIT_NO_REPOS, EXIT_AI, EXIT_UNVERIFIED = 1, 2, 3, 4, 5
+ALL_TIME_SINCE = "1970-01-01"  # `sijl identities --all-time`: the same as this --since (D1)
 
 app = typer.Typer(
     name="sijl",
@@ -244,6 +248,26 @@ def _given_flags(
     return flags
 
 
+def _window(loaded: Loaded, today: date, *, all_time: bool = False) -> Window:
+    """The period the settings choose on `today`; none, or one that cannot be used, is a usage
+    error. `all_time`: the command also takes --all-time, so the error names it."""
+    try:  # one choice at a time is already guaranteed by load_settings()
+        return loaded.settings.window(today)
+    except NoPeriod:
+        presets = ["--last", "--quarter", "--half", "--year"] + (["--all-time"] if all_time else [])
+        named = f"{', '.join(presets[:-1])} or {presets[-1]}"
+        raise typer.BadParameter(
+            printable(
+                f"give the period — with --since (and --until), {named}, or set one of them "
+                f"under [window] in {loaded.path}"
+            ),
+            param_hint="'--since' / '--last'",
+        ) from None
+    except ValueError as exc:  # the user's own value, quoted back: escaped like all output
+        hint = printable(_period_origin(loaded))
+        raise typer.BadParameter(printable(str(exc)), param_hint=hint) from None
+
+
 def _summary(loaded: Loaded) -> Report:
     """The report the settings ask for — identities, folders, period — built once; usage errors
     exit 2, git missing or failing 1, no repository found 3."""
@@ -255,19 +279,7 @@ def _summary(loaded: Loaded) -> Report:
     if not settings.roots and not settings.repos:
         _missing("a folder to search or a repository", "--root", "scan.roots", loaded)
     today = _today()
-    try:  # one choice at a time is already guaranteed by load_settings()
-        window = settings.window(today)
-    except NoPeriod:
-        raise typer.BadParameter(
-            printable(
-                "give the period — with --since (and --until), --last, --quarter, --half or "
-                f"--year, or set one of them under [window] in {loaded.path}"
-            ),
-            param_hint="'--since' / '--last'",
-        ) from None
-    except ValueError as exc:  # the user's own value, quoted back: escaped like all output
-        hint = printable(_period_origin(loaded))
-        raise typer.BadParameter(printable(str(exc)), param_hint=hint) from None
+    window = _window(loaded, today)
 
     git = GitRunner()
     try:
@@ -647,7 +659,9 @@ def _digest_note(
     return "\n".join(lines)
 
 
-@app.command()
+@app.command(  # the listing's column is as wide as `identities`: click cuts a longer line
+    short_help="List the repositories Sijl finds, and each path it did not scan."
+)
 @_help
 def repos(
     root: Annotated[
@@ -695,6 +709,136 @@ def repos(
     typer.echo(listing_json(found) if as_json else render_listing(found), nl=False)
     if not found.repos:  # the listing above says why
         _fail("no git repository found", EXIT_NO_REPOS)
+
+
+def _all_time_alone(**period: object) -> None:
+    """--all-time is one way to choose the period: with another one it is a usage error, in
+    the words load_settings() uses for two flags."""
+    labels = ["--all-time"]
+    if period["since"] is not None or period["until"] is not None:
+        labels.append("/".join(f"--{f}" for f in ("since", "until") if period[f] is not None))
+    labels += [f"--{f}" for f in ("last", "quarter", "half", "year") if period[f] is not None]
+    if len(labels) > 1:
+        _fail(period_conflict(labels), EXIT_USAGE)
+
+
+@app.command(short_help="List every author address, and what each adds to your report.")
+@_help
+def identities(
+    since: Annotated[
+        str | None, typer.Option("--since", help="First day of the period, YYYY-MM-DD.")
+    ] = None,
+    until: Annotated[
+        str | None,
+        typer.Option("--until", help="Last day of the period, YYYY-MM-DD (default: today)."),
+    ] = None,
+    last: Annotated[
+        str | None,
+        typer.Option("--last", help="A period that ends today, today included: 30d, 6w, 6m or 1y."),
+    ] = None,
+    quarter: Annotated[
+        str | None,
+        typer.Option(
+            "--quarter", help="A calendar quarter, e.g. 2026Q3; one still running stops today."
+        ),
+    ] = None,
+    half: Annotated[
+        str | None,
+        typer.Option(
+            "--half",
+            help="A half year: 2026H1 (January to June) or 2026H2 (July to December).",
+        ),
+    ] = None,
+    year: Annotated[
+        int | None,
+        typer.Option("--year", help="A calendar year, e.g. 2026; one still running stops today."),
+    ] = None,
+    all_time: Annotated[
+        bool,
+        typer.Option(
+            "--all-time", help="The whole history, up to today: --since 1970-01-01 --until today."
+        ),
+    ] = False,
+    root: Annotated[
+        list[Path] | None,
+        typer.Option("--root", help="A folder to search for repositories (repeatable)."),
+    ] = None,
+    repo: Annotated[
+        list[Path] | None,
+        typer.Option("--repo", help="A repository to include (repeatable)."),
+    ] = None,
+    author_email: Annotated[
+        list[str] | None,
+        typer.Option("--author-email", help="An email address you commit with (repeatable)."),
+    ] = None,
+    include_worktrees: Annotated[
+        bool | None,
+        typer.Option(
+            "--include-worktrees/--no-include-worktrees",
+            help="Also read commits that exist only in a detached linked worktree.",
+            show_default=False,
+        ),
+    ] = None,
+    dedupe: Annotated[
+        str | None,
+        typer.Option(
+            "--dedupe",
+            help="How copies of one commit are matched: key (author, author time, subject) "
+            "or patch-id (also the same change).",
+            show_default=False,
+        ),
+    ] = None,
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Print JSON, in a fixed order, instead of text.")
+    ] = False,
+    config: ConfigOption = None,
+) -> None:
+    """List every author address in your repositories, and what adding each one to
+    identity.emails would add to your report.
+
+    Each address is counted the way `sijl report` counts it, over the same period; it also
+    works before any address is configured. The listing names your colleagues too: it is only
+    printed here, so keep it out of anything you share."""
+    today = _today()
+    if all_time:  # `until` too: a config file's or $SIJL_UNTIL's would complete the flag's since
+        _all_time_alone(since=since, until=until, last=last, quarter=quarter, half=half, year=year)
+        since, until = ALL_TIME_SINCE, today.isoformat()
+    loaded = _load(
+        config,
+        _scan_flags(root=root, repo=repo, author_email=author_email, since=since, until=until,
+                    last=last, quarter=quarter, half=half, year=year,
+                    include_worktrees=include_worktrees, dedupe=dedupe, jira_project=None),
+    )  # fmt: skip
+    settings = loaded.settings
+    try:  # nobody configured yet is fine here: every row is then "not counted" (D3)
+        configured: IdentitySet | None = IdentitySet.from_emails(settings.emails)
+    except ValueError:
+        configured = None
+    if not settings.roots and not settings.repos:
+        _missing("a folder to search or a repository", "--root", "scan.roots", loaded)
+    window = _window(loaded, today, all_time=True)
+    git = GitRunner()
+    try:
+        git.require_version()
+        found = build_listing(
+            roots=[Path(p).expanduser() for p in settings.roots],
+            paths=[Path(p).expanduser() for p in settings.repos],
+            configured=configured,
+            window=window,
+            git=git,
+            max_depth=settings.max_depth,
+            include_worktrees=settings.include_worktrees,
+            dedupe=settings.dedupe,
+        )
+    except FileNotFoundError:
+        _fail("git is not installed, or not on PATH", EXIT_GIT)
+    except GitError as exc:
+        _fail(str(exc), EXIT_GIT)
+    if found.repos_read == 0:
+        reasons = "; ".join(printable(f"{s.path}: {s.reason}") for s in found.not_scanned)
+        _fail(f"no git repository found ({reasons or 'nothing to search'})", EXIT_NO_REPOS)
+    text = identities_json(found) if as_json else identities_text(found, loaded.path)
+    typer.echo(text, nl=False)
 
 
 @config_app.command("show")
@@ -1011,7 +1155,7 @@ def _converse(
     return EXIT_AI if unanswered and interactive and _scripted() else 0
 
 
-@app.command("ask")
+@app.command("ask", short_help="Ask Claude about your period, and check the ids it cites.")
 @_help
 def ask_command(
     question: Annotated[
