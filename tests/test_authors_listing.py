@@ -14,7 +14,7 @@ from pathlib import Path
 from sijl.authors import Listing, listing, listing_json, render_listing
 from sijl.identity import IdentitySet
 from sijl.models import Skipped
-from tests.gitfactory import COLLEAGUE, LOOKALIKE, ME, REVIEW_PERIOD, Who
+from tests.gitfactory import COLLEAGUE, LOOKALIKE, ME, ME_ALT_NAME, ME_GITHUB, REVIEW_PERIOD, Who
 from tests.test_authors import OLD_LAPTOP, collection, held, made
 
 CONFIG = Path("~/.config/sijl/config.toml")
@@ -45,24 +45,24 @@ def section(text: str, title: str) -> list[str]:
 def test_the_sections_are_always_there_in_order_and_an_empty_one_says_none() -> None:
     text = render_listing(listing(collection(held("app", *made(COLLEAGUE, 2))), None,
                                   window=REVIEW_PERIOD), CONFIG)  # fmt: skip
-    sections = ("Configured", "Not counted", "Not scanned")
+    sections = ("Configured", "Probably yours", "Not counted", "Not scanned")
     titles = [line.split(" (")[0] for line in text.splitlines() if line.startswith(sections)]
     assert titles == list(sections)
     assert section(text, "Configured") == ["Configured (0)", "- none"]
+    assert section(text, "Probably yours") == ["Probably yours (0)", "- none"]
     assert section(text, "Not scanned") == ["Not scanned (0)", "- none"]
 
 
 def test_a_row_shows_its_split_count_names_mailmap_and_repositories() -> None:
     text = render_listing(history_of_alex(), CONFIG)
     assert section(text, "Configured")[1] == f"- {ME.email}: 5 commits, counted"
-    [old] = [i for i, line in enumerate(section(text, "Not counted")) if OLD_LAPTOP.email in line]
-    lines = section(text, "Not counted")[old : old + 4]
-    assert lines[0] == (
-        f"- {OLD_LAPTOP.email}: 5 commits, adding it adds 2 (3 already counted through .mailmap)"
-    )
-    assert lines[1] == f"    names: {OLD_LAPTOP.name} (5)"
-    assert lines[2] == f"    .mailmap: {ME.email} in app"
-    assert lines[3] == "    in app 3, api 2"
+    assert section(render_listing(history_of_alex(), CONFIG), "Probably yours")[1:] == [
+        f"- {OLD_LAPTOP.email}: 5 commits, adding it adds 2 (3 already counted through .mailmap)",
+        f"    probably yours: .mailmap ties it to {ME.email} (in app 3)",
+        f"    names: {OLD_LAPTOP.name} (5)",
+        f"    .mailmap: {ME.email} in app",
+        "    in app 3, api 2",
+    ]
 
 
 def test_the_order_is_fixed_configured_then_marked_rows_then_commits_then_address() -> None:
@@ -86,15 +86,19 @@ def test_the_order_is_fixed_configured_then_marked_rows_then_commits_then_addres
 def test_the_same_history_read_in_another_order_prints_the_same_bytes() -> None:
     """collect() hands repositories and commits over in its own order: the listing must not
     depend on it."""
-    app = [*made(ME, 2), *made(OLD_LAPTOP, 2, mapped_to=ME), *made(COLLEAGUE, 2)]
-    api = [*made(OLD_LAPTOP, 1), *made(COLLEAGUE, 1, email="Sam.Colleague@ACME.test")]
+    laptop = "alex@laptop.acme.test"  # written once with each of your two names: a tie
+    app = [*made(ME, 2), *made(OLD_LAPTOP, 2, mapped_to=ME), *made(COLLEAGUE, 2),
+           *made(ME_ALT_NAME, 1), *made(Who(ME_ALT_NAME.name, laptop), 1)]  # fmt: skip
+    api = [*made(OLD_LAPTOP, 1), *made(COLLEAGUE, 1, email="Sam.Colleague@ACME.test"),
+           *made(Who(ME.name, laptop), 1), *made(LOOKALIKE, 1)]  # fmt: skip
     forward = collection(held("app", *app), held("api", *api))
     backward = collection(held("api", *reversed(api)), held("app", *reversed(app)))
-    texts = [
-        render_listing(listing(c, MINE, window=REVIEW_PERIOD, user_email={ME.email: 2}), CONFIG)
-        for c in (forward, backward)
-    ]
-    assert texts[0] == texts[1]
+    found = [listing(c, MINE, window=REVIEW_PERIOD, user_email={ME.email: 2})
+             for c in (forward, backward)]  # fmt: skip
+    assert render_listing(found[0], CONFIG) == render_listing(found[1], CONFIG)
+    assert listing_json(found[0]) == listing_json(found[1])
+    tied = next(r for r in found[0].rows if r.address == laptop)
+    assert [e.detail for e in tied.evidence] == [ME.name, ME_ALT_NAME.name]  # a tie: by name
 
 
 def test_a_configured_address_without_commits_is_listed_so_a_typo_shows() -> None:
@@ -122,7 +126,8 @@ def test_the_user_email_mark_says_in_how_many_repositories() -> None:
                     user_email={ME.email: 2})  # fmt: skip
     text = render_listing(found, CONFIG)
     assert "    your git's user.email, in 2 repositories" in text.splitlines()
-    assert json.loads(listing_json(found))["rows"][0]["marks"] == ["user_email"]
+    assert json.loads(listing_json(found))["rows"][0]["marks"] == ["probably_yours", "user_email"]
+    assert section(text, "Probably yours")[0] == "Probably yours (1)"
 
 
 def test_a_user_email_without_commits_in_the_period_is_said() -> None:
@@ -183,15 +188,15 @@ def test_the_json_holds_the_same_data_with_a_schema_version() -> None:
     }
     assert [row["address"] for row in data["rows"]] == [  # the text's order
         ME.email,  # configured
-        OLD_LAPTOP.email,  # 5 commits
+        OLD_LAPTOP.email,  # probably yours: .mailmap ties it to yours
         LOOKALIKE.email,  # 4 commits; "alex.examplov@…" before "sam.colleague@…"
         COLLEAGUE.email,
     ]
     old = next(row for row in data["rows"] if row["address"] == OLD_LAPTOP.email)
     assert old == {
         "address": OLD_LAPTOP.email,
-        "status": "not_counted",
-        "marks": [],
+        "status": "not_counted",  # a suggestion never changes the status
+        "marks": ["probably_yours"],
         "user_email_repositories": 0,
         "commits": 5,
         "already_counted": 3,
@@ -205,8 +210,21 @@ def test_the_json_holds_the_same_data_with_a_schema_version() -> None:
             {"name": "app", "path": "/code/app", "count": 3},
             {"name": "api", "path": "/code/api", "count": 2},
         ],
+        "evidence": [
+            {
+                "rule": "mailmap",
+                "detail": "",
+                "yours": ME.email,
+                "repositories": [{"name": "app", "path": "/code/app", "count": 3}],
+            }
+        ],
+        "not_you": None,
     }
+    alike = next(row for row in data["rows"] if row["address"] == LOOKALIKE.email)
+    assert (alike["marks"], alike["evidence"]) == (["not_you"], [])
+    assert alike["not_you"] == {"name": LOOKALIKE.name, "like": ME.name}
     assert (data["repositories_read"], data["not_scanned"], data["user_email"]) == (2, [], [])
+    assert data["your_names_left_out"] == 0
 
 
 def test_a_hostile_name_is_printed_harmlessly_in_text_and_json() -> None:
@@ -238,3 +256,78 @@ def test_the_listing_ends_with_the_next_step_naming_the_config_file() -> None:
     )
     some = render_listing(history_of_alex(), CONFIG).splitlines()[-1]
     assert some == f"To count another address of yours, add it to identity.emails in {CONFIG}."
+
+
+def test_each_suggestion_shows_its_evidence_and_a_look_alike_says_not_you() -> None:
+    laptop = Who(ME_ALT_NAME.name, "alex@laptop.acme.test")  # your second display name
+    found = listing(
+        collection(held("app", *made(ME, 3), *made(ME_ALT_NAME, 1), *made(laptop, 2),
+                        *made(LOOKALIKE, 4), *made(COLLEAGUE, 1))),
+        MINE,
+        window=REVIEW_PERIOD,
+    )  # fmt: skip
+    text = render_listing(found, CONFIG)
+    assert section(text, "Probably yours")[1:3] == [
+        f"- {laptop.email}: 2 commits, adding it adds 2",
+        f'    probably yours: written as "{ME_ALT_NAME.name}", as {ME.email} is (in app 2)',
+    ]
+    assert section(text, "Not counted")[1:3] == [
+        f"- {LOOKALIKE.email}: 4 commits, adding it adds 4",
+        f'    not you: only its name, "{LOOKALIKE.name}", is like yours ("{ME.name}"); '
+        "never suggested",
+    ]
+    assert "Probably yours is a suggestion: none of it is counted until you add it." in text
+
+
+def test_the_evidence_of_a_squash_and_of_a_login_reads_as_one_line_each() -> None:
+    from sijl.models import Reach
+    from tests.test_suggest import branch_commit, squash_of
+
+    older = Who("alexgh", "alexgh@users.noreply.github.com")
+    mine = branch_commit(ME, "Fix a typo", "1" * 40)
+    squash = squash_of(ME_GITHUB, "Fix a typo")
+    found = listing(
+        collection(held("app", mine, squash, *made(older, 1), github_commits=(squash,),
+                        reach={mine.sha: Reach.PUSHED})),
+        IdentitySet.from_emails([ME.email, "40400001+alexgh@users.noreply.github.com"]),
+        window=REVIEW_PERIOD,
+    )  # fmt: skip
+    lines = section(render_listing(found, CONFIG), "Probably yours")
+    assert f"    probably yours: the same login, alexgh, as {ME_GITHUB.email}" in lines
+    configured = section(render_listing(found, CONFIG), "Configured")
+    assert f"- {ME_GITHUB.email}: 1 commit, counted" in configured  # yours: no suggestion
+
+    history = collection(
+        held("app", mine, squash, github_commits=(squash,), reach={mine.sha: Reach.PUSHED})
+    )
+    found = listing(history, MINE, window=REVIEW_PERIOD)
+    lines = section(render_listing(found, CONFIG), "Probably yours")
+    assert (
+        "    probably yours: it authored 1 GitHub squash merge of your commits (in app 1)" in lines
+    )
+
+
+def test_a_renamed_account_is_tied_by_its_number_and_the_line_says_so() -> None:
+    renamed = Who("alexold", "40400001+alexold@users.noreply.github.com")
+    found = listing(
+        collection(held("app", *made(ME_GITHUB, 1), *made(renamed, 1))),
+        IdentitySet.from_emails([ME_GITHUB.email]),
+        window=REVIEW_PERIOD,
+    )
+    lines = section(render_listing(found, CONFIG), "Probably yours")
+    assert f"    probably yours: the same account number as {ME_GITHUB.email}" in lines
+
+
+def test_the_listing_says_how_many_of_your_names_were_not_compared_for_look_alikes() -> None:
+    from sijl.suggest import YOUR_NAMES_COMPARED
+
+    many = [c for i in range(YOUR_NAMES_COMPARED + 2)
+            for c in made(Who(f"Alex Forged {chr(97 + i)}{chr(97 + i)}", ME.email), 1)]  # fmt: skip
+    found = listing(collection(held("app", *made(ME, 5), *many)), MINE, window=REVIEW_PERIOD)
+    assert found.your_names_left_out == 3
+    assert (
+        f"Not you was looked for among your {YOUR_NAMES_COMPARED} most used names only: "
+        "3 more were left out."
+    ) in render_listing(found, CONFIG)
+    assert json.loads(listing_json(found))["your_names_left_out"] == 3
+    assert "most used names only" not in render_listing(history_of_alex(), CONFIG)
