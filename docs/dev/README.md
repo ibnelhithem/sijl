@@ -6,7 +6,8 @@ For people changing Sijl's code. User-facing docs live one level up in [`docs/`]
   choice, with its context, the evidence, the alternatives rejected and why, and the consequences.
   Start from the [template](decisions/_TEMPLATE.md). Numbers are four digits, in order.
 - **[`code/`](code/)** — notes per module, added as modules change: what the module does, why it
-  is built that way, the gotchas. So far: [`authors.py`](code/authors.md) (`sijl identities`).
+  is built that way, the gotchas. So far: [`authors.py`](code/authors.md) and
+  [`suggest.py`](code/suggest.md) (`sijl identities`).
 
 ## How Sijl fits together
 
@@ -22,7 +23,7 @@ discover → collect → normalize (collapse copies) → deliveries → squash �
 (`report.counted()` with `identity.EVERYONE`), then lists one row per address:
 
 ```
-discover → collect + normalize (every author) → authors → text / JSON
+discover → collect + normalize (every author) → authors + suggest → text / JSON
 ```
 
 | Module | What it does |
@@ -30,7 +31,7 @@ discover → collect + normalize (every author) → authors → text / JSON
 | `discover.py` | Finds every repository under the folders given, once each; names every folder skipped and why |
 | `git.py` | The **only** place that starts processes (git, and `ssh -G`): safe environment, no transport, no lazy fetch |
 | `collect.py` | Your commits in the period (or every author's), by exact email and author date; how far each travelled (pushed, local, …) |
-| `identity.py`, `authors.py` | Whose commits count (`IdentitySet`, `EVERYONE`); every author address as one row, for `sijl identities` |
+| `identity.py`, `authors.py`, `suggest.py` | Whose commits count (`IdentitySet`, `EVERYONE`); every author address as one row, and the ones probably yours with their evidence, for `sijl identities` |
 | `normalize.py` | Collapses rebased and cherry-picked copies into one commit |
 | `deliveries.py`, `squash.py` | Merge requests and pull requests delivered, including GitHub squash merges |
 | `classify.py`, `tickets.py` | Conventional-commit kinds, review categories, Jira keys of your own projects |

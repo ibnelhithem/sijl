@@ -16,7 +16,8 @@ discover → counted(EVERYONE) → user_email per repository → authors.listing
 ```
 
 - `rows(collection, configured, user_email)` groups the commits into `Row`s, one per address.
-- `listing(...)` orders the rows and keeps the period, the configured addresses, git's
+- `listing(...)` adds what [`suggest.py`](suggest.md) finds on each row (`Row.evidence`,
+  `Row.look_alike`), orders the rows and keeps the period, the configured addresses, git's
   `user.email` addresses and what was not scanned: a `Listing`.
 - `listing_data()` / `listing_json()` and `render_listing()` both read one `Listing`, so the text
   cannot show a number the JSON lacks.

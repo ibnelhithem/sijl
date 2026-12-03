@@ -12,6 +12,7 @@ New entries go under **[Unreleased]**; a release moves them under the new versio
 ### Added
 
 - `sijl identities` lists every author address in your repositories, with its commits in the period and what adding it to `identity.emails` would add to your report, counted the way `sijl report` counts. It works before any address is configured, marks the address git commits with (`user.email`), and prints `--json` too. `--all-time` reads the whole history.
+- `sijl identities` suggests the addresses that are probably yours, each with its evidence: your git's `user.email`, a `.mailmap` that ties it to one of yours, the same GitHub or GitLab noreply account, GitHub squash merges of your commits, or a name you commit with. An address with only a name like yours is shown as "not you" and never suggested. A suggestion is never counted until you add the address. In `--json`, rows gain `evidence` and `not_you`, `marks` gains the values `probably_yours` and `not_you`, and the object gains `your_names_left_out` (`schema_version` stays 1).
 
 ## [1.0.2] - 2026-10-22
 
