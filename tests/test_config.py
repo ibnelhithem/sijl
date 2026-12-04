@@ -407,3 +407,12 @@ def test_config_show_lists_the_test_suites_and_their_source() -> None:
         if line.strip()
     }
     assert rows["categories.test_suites"] == ["e2e-suite", "file"]
+
+
+def test_stale_after_defaults_to_30_days_and_is_written_as_last_is():
+    assert load().settings.stale_after == "30d"
+    config_file('[scan]\nstale_after = "6w"\n')
+    assert load().settings.stale_after == "6w"
+    assert load({"SIJL_STALE_AFTER": "1y"}).settings.stale_after == "1y"
+    with pytest.raises(ConfigError, match=r"scan\.stale_after"):
+        load({"SIJL_STALE_AFTER": "a month"})
