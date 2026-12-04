@@ -224,12 +224,14 @@ Write this change to /Users/you/.config/sijl/config.toml? [y/N]
 
 - **Only "y" or "yes" writes.** Anything else, or no answer, writes nothing. Without a terminal
   (in a script, or with input from a pipe) the change is shown and nothing is written.
-- **Each address says what it adds**, the number in its row. An address with no commits in the
-  period says so (a typo, perhaps), and one that nothing links to you says `Sijl found no
-  evidence that it is yours`: adding a colleague's address would count their work as yours,
-  and the digest would stop hiding their name.
+- **Each address says what it adds**, the number in its row. One that nothing links to you says
+  `Sijl found no evidence that it is yours`: adding a colleague's address would count their work
+  as yours, and the digest would stop hiding their name. An address with no commits in the
+  period says `Sijl cannot tell whether it is yours` (a typo, perhaps): Sijl judges only the
+  period it read, so run it with `--all-time` to see the whole history first.
 - **An address marked "not you" is refused.** Its name is only like yours. If it really is yours
-  (a typo in your name on another computer), add it to the file by hand.
+  (a typo in your name on another computer), add it to the file by hand. Like every mark, "not
+  you" is judged on the period read.
 - **The file keeps its comments and layout.** The addresses go into `emails = [...]` under
   `[identity]` (one per line if the list is written over several lines); without that line or
   that table, Sijl adds them. Before writing, Sijl reads the new file back and checks that it
@@ -242,8 +244,10 @@ Write this change to /Users/you/.config/sijl/config.toml? [y/N]
   replaces the list for one run. If `SIJL_EMAILS` is set, Sijl says so: while it is set, it
   replaces the file's list.
 - **Refused, with nothing changed:** a config file that is a symbolic link (Sijl names the file
-  it leads to: give that one with `--config`), one inside a repository Sijl reads (Sijl never
-  writes into one), and one changed by something else while Sijl was asking.
+  it leads to: give that one with `--config`), anything that is not a regular file, one inside a
+  repository Sijl found (read or not: Sijl never writes into one), one changed by something else
+  while Sijl was asking, and an address holding a byte that is not UTF-8 text. Characters that
+  hide what text is (a right-to-left override, say) are written escaped, as `\u202E`.
 
 ### JSON
 
@@ -275,8 +279,9 @@ do not know; a renamed, removed or re-meant field raises it, and the changelog s
   scanned* and the run still succeeds.
 - **2** — a usage or configuration error: no folder, no period (the message names
   `--all-time`), or `--all-time` together with another period flag. With `--add`: an address
-  marked "not you", `--author-email` too, or a config file Sijl will not write (see above);
-  nothing is printed then.
+  marked "not you", `--author-email` too, or a config file Sijl will not write (see above).
+  Found before asking, nothing is printed; found when writing (the file changed meanwhile), it
+  comes after the listing.
 - **3** — no repository was found.
 
 ## Behaviour & limits

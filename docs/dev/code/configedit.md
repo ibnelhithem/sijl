@@ -36,7 +36,9 @@ what was meant. So the edit is text, where a person would type it:
 3. no `[identity]` table: one at the end, after a blank line.
 
 Line ends (`\r\n`) are kept: the file is read and written as bytes, never through Python's
-newline translation.
+newline translation, and cut into lines at `\n` only (`_lines()`): `str.splitlines()` also cuts
+at U+2028 and the like, which TOML allows inside a comment, and the edit would split the
+comment.
 
 The proof is what makes this safe: whatever the layout, a wrong edit cannot be written. A
 dotted `identity.emails = [...]` at the top, an inline table, a string over several lines or
@@ -46,27 +48,38 @@ replaces `_edited()` with one that also changes another setting, and the proof c
 
 ### Addresses written as TOML strings
 
-`_quoted()` escapes `"` and `\` and writes control characters as `\uXXXX`, so any address a
-history holds (terminal codes included) is written as a valid string and reads back as given.
-The diff and every message go through `printable()` in `cli.py`.
+`_quoted()` escapes `"` and `\` and writes control characters and every character
+`text.hides()` flags (C1 controls, a right-to-left override) as `\uXXXX`, so any address a
+history holds is written as a valid string that reads back as given, and a `cat` of the file
+shows what it holds. A byte that is not UTF-8 on the command line reaches Python as a lone
+surrogate: `plan()` refuses it, since it cannot be written. The diff and every message go
+through `printable()` in `cli.py`.
 
 ### Refused, and the file left as it was
 
-- **A symbolic link** (`O_NOFOLLOW` when reading; `lstat` in the folder when writing).
+- **Anything but a regular file**: opened with `O_NONBLOCK` and checked with `fstat`, so a FIFO
+  in its place is refused instead of waiting forever for a writer.
+- **A symbolic link** (`O_NOFOLLOW` when reading, in `plan()` and again in `write()`).
   `os.replace()` would replace the link itself with a file, cutting the link a dotfiles setup
   relies on; following it could lead anywhere. The refusal names the file it leads to, to give
   with `--config`.
 - **Inside a scanned repository.** The config file's folder and every folder above it are
-  compared with each scanned repository's work trees and git dirs **by identity**
+  compared with each repository's work trees and git dirs **by identity**
   (`(st_dev, st_ino)`, `outfile.Place`), as `--out` is, so `.GIT`, another Unicode spelling or a
-  link to the folder cannot pass. Unlike `--out`, there is no "exactly given" exception: Sijl
-  never writes into a repository it reads. Checked in `plan()` (before anything is printed) and
-  again in `write()`.
+  link to the folder cannot pass. The repositories are every one discovery found
+  (`Listing.repos`), not only those read: one whose history could not be read is still a
+  repository. Unlike `--out`, there is no "exactly given" exception: Sijl never writes into a
+  repository it reads. Checked in `plan()` (before anything is printed) and again in `write()`,
+  on the folder it opened (below).
 - **Changed since it was read** (or made since Sijl looked): `write()` reads it again and
   compares with `old`. The user may have edited it while the question waited.
 
 ### Written as `--out` writes
 
+`write()` opens the folder from `/` down, one component at a time, never through a link
+(`outfile.open_folder()`, the walk `--out` uses), and decides on what it opened: the identities
+of every folder on the way are compared with the repositories, and the file is read again and
+replaced relative to that descriptor. A folder swapped for a link after `plan()` is refused.
 A temporary file in the same folder (`O_CREAT | O_EXCL | O_NOFOLLOW`, 0600 while written),
 flushed to disk, given the old file's permissions (a new file stays 0600: it holds your
 addresses), then `os.replace()` over the name, relative to the opened folder. A crash leaves the

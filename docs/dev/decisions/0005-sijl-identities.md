@@ -102,16 +102,19 @@ squash evidence at all. Each squash counts once across clones.
   grown by the new addresses; if not, nothing is written and the refusal gives the line to add
   by hand. Addresses already there (ignoring case) are named and not added again.
 - *How safely:* refused when the file is a symbolic link (the refusal names the file it leads
-  to), when it is inside a scanned repository (compared by file identity, as `outfile.py`
-  does), and when it changed since it was read. Written as `--out` is: a new file in the same
-  folder (`O_CREAT | O_EXCL | O_NOFOLLOW`), flushed, moved over the name with `os.replace()`,
-  keeping the old file's permissions.
+  to) or not a regular file, when it is inside a repository Sijl found, read or not (compared by
+  file identity, as `outfile.py` does), and when it changed since it was read. Written as
+  `--out` is: the folder opened from `/` down without following a link and decided on, a new
+  file in it (`O_CREAT | O_EXCL | O_NOFOLLOW`), flushed, moved over the name with
+  `os.replace()`, keeping the old file's permissions. Addresses are written as TOML strings
+  with every character `printable()` would escape written as `\uXXXX`.
 - *The change and the yes:* the listing on stdout as always; on stderr, one line per address
-  (what it adds to the report, "no commits in this period", and "Sijl found no evidence that it
-  is yours" when nothing links it to the user), then the diff of the file, then `[y/N]`. Only
+  (what it adds to the report; "Sijl found no evidence that it is yours" when nothing links it
+  to the user; "no commits in this period, so Sijl cannot tell whether it is yours" when it has
+  no row: the marks are judged on the period read), then the diff of the file, then `[y/N]`. Only
   "y" or "yes" at a terminal writes. Without a terminal the change is shown and nothing is
-  written. A refusal exits 2 before anything is printed; written, "no", no terminal and nothing
-  to add all exit 0.
+  written. A refusal exits 2: before anything is printed when found before asking, after the
+  listing when found while writing. Written, "no", no terminal and nothing to add exit 0.
 
 **D8. Output and exit codes.** Text: the period, then Configured, Probably yours, Not counted
 and Not scanned, always shown ("none" when empty), in a fixed order; then the next step. `--json`
