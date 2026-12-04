@@ -36,9 +36,10 @@ from typing import Annotated, NoReturn
 
 import typer
 
-from sijl import __version__, ai, citations
+from sijl import __version__, ai, citations, configedit
 from sijl import ask as asking
 from sijl import digest as digests
+from sijl.authors import Listing, Row
 from sijl.authors import listing_json as identities_json
 from sijl.authors import render_listing as identities_text
 from sijl.classify import categoriser
@@ -51,10 +52,11 @@ from sijl.config import (
     period_conflict,
     render_sources,
 )
+from sijl.configedit import Edit, EditRefused
 from sijl.discover import discover, listing_json, render_listing
 from sijl.git import GitError, GitRunner, SshRunner
 from sijl.identity import IdentitySet
-from sijl.outfile import OutRefused, places
+from sijl.outfile import OutRefused, Place, places
 from sijl.outfile import check as check_out
 from sijl.outfile import write as write_out
 from sijl.redact import Redactor
@@ -791,6 +793,14 @@ def identities(
     as_json: Annotated[
         bool, typer.Option("--json", help="Print JSON, in a fixed order, instead of text.")
     ] = False,
+    add: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--add",
+            help="An address of yours to add to identity.emails in the config file "
+            "(repeatable). The change is shown first and written only after your yes.",
+        ),
+    ] = None,
     config: ConfigOption = None,
 ) -> None:
     """List every author address in your repositories, and what adding each one to
@@ -798,8 +808,15 @@ def identities(
 
     Each address is counted the way `sijl report` counts it, over the same period; it also
     works before any address is configured. The listing names your colleagues too: it is only
-    printed here, so keep it out of anything you share."""
+    printed here, so keep it out of anything you share. With --add, the change to the config
+    file is shown after the listing and written only after your yes at a terminal."""
     today = _today()
+    if add and author_email:
+        _fail(
+            "--add writes identity.emails in the config file, and --author-email replaces that "
+            "list for this run only: give one or the other",
+            EXIT_USAGE,
+        )
     if all_time:  # `until` too: a config file's or $SIJL_UNTIL's would complete the flag's since
         _all_time_alone(since=since, until=until, last=last, quarter=quarter, half=half, year=year)
         since, until = ALL_TIME_SINCE, today.isoformat()
@@ -837,8 +854,80 @@ def identities(
     if found.repos_read == 0:
         reasons = "; ".join(printable(f"{s.path}: {s.reason}") for s in found.not_scanned)
         _fail(f"no git repository found ({reasons or 'nothing to search'})", EXIT_NO_REPOS)
+    scanned = places(list(found.repos), git) if add else []
+    edit = _plan_add(add, found, loaded, scanned) if add else None  # refused before printing
     text = identities_json(found) if as_json else identities_text(found, loaded.path)
     typer.echo(text, nl=False)
+    if edit is not None:
+        _add(edit, found, loaded, scanned)
+
+
+def _plan_add(addresses: list[str], found: Listing, loaded: Loaded, scanned: list[Place]) -> Edit:
+    """The change `--add` would make to the config file, or a usage error: an address marked
+    "not you" is never added (D5), and configedit.py refuses what it cannot write safely."""
+    rows = {r.address.casefold(): r for r in found.rows}
+    for address in addresses:
+        row = rows.get(address.strip().casefold())
+        if row is not None and row.look_alike is not None:
+            _fail(
+                f"{address} is marked not you: nothing links it to you, and its name, "
+                f'"{row.look_alike.name}", is only like yours ("{row.look_alike.like}"). Sijl '
+                "does not add it; if it really is yours, add it by hand to identity.emails in "
+                f"{loaded.path}",
+                EXIT_USAGE,
+            )
+    try:
+        return configedit.plan(loaded.path, addresses, scanned)
+    except EditRefused as exc:
+        _fail(str(exc), EXIT_USAGE)
+    except OSError as exc:
+        _fail(f"cannot read {loaded.path}: {exc.strerror or exc}", EXIT_USAGE)
+
+
+def _added_line(address: str, row: Row | None) -> str:
+    """One address `--add` adds: what the report gains, and a warning when nothing links it to
+    you (a colleague's address added by mistake would count their work as yours)."""
+    if row is None:  # judged on the period only: it may be a look-alike's, older
+        return f"+ {address}: no commits in this period, so Sijl cannot tell whether it is yours"
+    plural = "" if row.would_add == 1 else "s"
+    line = f"+ {address}: adds {row.would_add} commit{plural} to the report"
+    if not (row.probably_yours or row.configured or row.user_email_in):
+        line += "; Sijl found no evidence that it is yours"
+    return line
+
+
+def _add(edit: Edit, found: Listing, loaded: Loaded, scanned: list[Place]) -> None:
+    """Show the change on stderr, then write it after a yes at a terminal (D7). Without a
+    terminal, after a no, or with nothing to add, nothing is written: exit code 0 (D8)."""
+    rows = {r.address.casefold(): r for r in found.rows}
+    lines = [f"{address} is already in identity.emails" for address in edit.already]
+    lines += [_added_line(a, rows.get(a.casefold())) for a in edit.added]
+    if edit.added and loaded.sources["identity.emails"].startswith("env"):
+        lines.append(
+            "$SIJL_EMAILS is set: while it is, it replaces identity.emails from the file, so "
+            "the report counts the addresses added here only once it is unset."
+        )
+    if not edit.added:
+        _to_stderr(printable_block("\n".join([*lines, "Nothing to add."])))
+        return
+    _to_stderr(printable_block("\n".join([*lines, "", *configedit.diff(edit)])))
+    if _scripted():
+        _to_stderr(
+            "Nothing was written: --add asks before it writes, and there is no terminal to ask at."
+        )
+        return
+    if not _ask(printable(f"Write this change to {edit.path}?")):
+        _to_stderr("Nothing was written.")
+        return
+    try:
+        configedit.write(edit, scanned)
+    except EditRefused as exc:
+        _fail(str(exc), EXIT_USAGE)
+    except OSError as exc:
+        _fail(f"cannot write {edit.path}: {exc.strerror or exc}", EXIT_USAGE)
+    count = len(edit.added)
+    plural = "" if count == 1 else "es"
+    _to_stderr(printable(f"Added {count} address{plural} to identity.emails in {edit.path}."))
 
 
 @config_app.command("show")

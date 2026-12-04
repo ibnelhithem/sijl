@@ -1,7 +1,7 @@
 # `suggest.py` — "probably yours" and "not you" in `sijl identities`
 
 User page: [`docs/identities.md`](../../identities.md#probably-yours-and-not-you). Issue #1
-(decisions D4, D5, D6). The listing it marks: [`authors.py`](authors.md).
+(decisions D4, D5, D6 of [ADR 0005](../decisions/0005-sijl-identities.md)). The listing it marks: [`authors.py`](authors.md).
 
 ## What it does
 

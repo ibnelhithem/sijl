@@ -1,6 +1,9 @@
 # `authors.py` — the listing of `sijl identities`
 
-User page: [`docs/identities.md`](../../identities.md). Issue #1 (decisions D1, D2, D3, D8, D9).
+User page: [`docs/identities.md`](../../identities.md). Issue #1 (decisions D1, D2, D3, D8, D9 of
+[ADR 0005](../decisions/0005-sijl-identities.md)). `Listing.repos` (every repository found, read
+or not: `report.build_listing()` fills it from discovery) lets `--add` refuse a config file
+inside one ([`configedit.py`](configedit.md)).
 
 ## What it does
 

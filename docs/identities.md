@@ -23,8 +23,8 @@ need it most.
   commits not pushed yet, and the same commit in every clone. Its numbers are higher than what
   the report then counts, and nothing explains the gap. This command uses the report's own
   counting code, so "adding it adds 12" means the report's total grows by 12.
-- **Safe.** It only reads. It changes nothing in your repositories, never writes your config
-  file, and contacts nothing over the network.
+- **Safe.** It only reads. It changes nothing in your repositories and contacts nothing over the
+  network. It writes your config file only with `--add`, after showing the change and asking.
 
 ## How to use it
 
@@ -32,6 +32,7 @@ need it most.
 sijl identities --last 6m                       # folders from your configuration
 sijl identities --root ~/code/work --all-time   # every commit ever, in one folder
 sijl identities --last 6m --json                # the same data, as JSON
+sijl identities --last 6m --add alex@old-laptop.example.test   # add one of yours, after a yes
 ```
 
 - The **period** is chosen exactly as for `sijl report`: `--since`/`--until`, `--last`,
@@ -44,6 +45,9 @@ sijl identities --last 6m --json                # the same data, as JSON
 - `--author-email` — an address to treat as configured for this run (repeatable), as for
   `sijl report`. Without any configured address the command still works: every row is then
   "not counted".
+- `--add` — an address of yours to add to `identity.emails` in your config file (repeatable).
+  The change is shown first and written only after your yes ([Adding your
+  addresses](#adding-your-addresses---add)).
 
 For example, Alex has `alex@example.test` configured, and their repositories `app` and `api`
 also hold commits from an old laptop, GitHub squash merges of Alex's pull requests, a colleague
@@ -191,6 +195,60 @@ suggested. An address is probably yours when:
 A suggestion is only a line of text: the report counts an address only once it is in
 `identity.emails`, and a name never makes a commit count.
 
+### Adding your addresses: `--add`
+
+Once you know which addresses are yours, `--add` writes them into your config file, so you do
+not have to edit it by hand:
+
+```bash
+sijl identities --last 6m --add alex@old-laptop.example.test --add 40400001+alexdoe@users.noreply.github.com
+```
+
+The listing is printed as usual. Then, on the terminal's error stream, Sijl shows what would
+change and asks:
+
+```text
++ alex@old-laptop.example.test: adds 12 commits to the report
++ 40400001+alexdoe@users.noreply.github.com: adds 9 commits to the report
+
+--- /Users/you/.config/sijl/config.toml
++++ /Users/you/.config/sijl/config.toml
+@@ -3,3 +3,3 @@
+
+ [identity]
+-emails = ["alex@example.test"]
++emails = ["alex@example.test", "alex@old-laptop.example.test", "40400001+alexdoe@users.noreply.github.com"]
+
+Write this change to /Users/you/.config/sijl/config.toml? [y/N]
+```
+
+- **Only "y" or "yes" writes.** Anything else, or no answer, writes nothing. Without a terminal
+  (in a script, or with input from a pipe) the change is shown and nothing is written.
+- **Each address says what it adds**, the number in its row. One that nothing links to you says
+  `Sijl found no evidence that it is yours`: adding a colleague's address would count their work
+  as yours, and the digest would stop hiding their name. An address with no commits in the
+  period says `Sijl cannot tell whether it is yours` (a typo, perhaps): Sijl judges only the
+  period it read, so run it with `--all-time` to see the whole history first.
+- **An address marked "not you" is refused.** Its name is only like yours. If it really is yours
+  (a typo in your name on another computer), add it to the file by hand. Like every mark, "not
+  you" is judged on the period read.
+- **The file keeps its comments and layout.** The addresses go into `emails = [...]` under
+  `[identity]` (one per line if the list is written over several lines); without that line or
+  that table, Sijl adds them. Before writing, Sijl reads the new file back and checks that it
+  holds exactly the old settings plus the new addresses; if your file is laid out in a way the
+  edit does not know (`identity.emails = [...]` at the top, say), nothing is written and Sijl
+  shows the line to add by hand. An address already in the list, in any case, is named and not
+  added twice.
+- **Which file:** the one Sijl reads (`--config`, `SIJL_CONFIG`, or the usual place). Without
+  one, it is made, readable only by you. `--add` cannot be combined with `--author-email`, which
+  replaces the list for one run. If `SIJL_EMAILS` is set, Sijl says so: while it is set, it
+  replaces the file's list.
+- **Refused, with nothing changed:** a config file that is a symbolic link (Sijl names the file
+  it leads to: give that one with `--config`), anything that is not a regular file, one inside a
+  repository Sijl found (read or not: Sijl never writes into one), one changed by something else
+  while Sijl was asking, and an address holding a byte that is not UTF-8 text. Characters that
+  hide what text is (a right-to-left override, say) are written escaped, as `\u202E`.
+
 ### JSON
 
 `--json` prints one object with `schema_version` (1), `period` (`start`, `end`,
@@ -215,11 +273,15 @@ do not know; a renamed, removed or re-meant field raises it, and the changelog s
 ## Exit codes
 
 - **0** — the listing was printed, also when no address is configured or no commit is in the
-  period.
+  period. With `--add`: the change was written, you said no, there was no terminal to ask at, or
+  every address was already there.
 - **1** — git is missing or failing as a whole. One repository that cannot be read goes to *Not
   scanned* and the run still succeeds.
 - **2** — a usage or configuration error: no folder, no period (the message names
-  `--all-time`), or `--all-time` together with another period flag.
+  `--all-time`), or `--all-time` together with another period flag. With `--add`: an address
+  marked "not you", `--author-email` too, or a config file Sijl will not write (see above).
+  Found before asking, nothing is printed; found when writing (the file changed meanwhile), it
+  comes after the listing.
 - **3** — no repository was found.
 
 ## Behaviour & limits
@@ -257,13 +319,15 @@ do not know; a renamed, removed or re-meant field raises it, and the changelog s
 ## Privacy
 
 The listing shows the names and addresses of everyone who committed in your repositories, your
-colleagues included. It is only printed in your terminal; nothing is saved or sent. Do not paste
+colleagues included. It is only printed in your terminal; nothing is saved or sent. `--add`
+writes only the addresses you name, into your own config file. Do not paste
 it into an issue, a chat or anything public. To report a problem, copy only the lines you need
 and replace the names and addresses.
 
 ## See also
 
 - [Configuration](configuration.md) — `identity.emails`, `scan.roots`, the period
+- [Why it works this way](dev/decisions/0005-sijl-identities.md) — the decisions, D1 to D9
 - [The report — `sijl report`](report.md)
 - [Which repositories Sijl reads — `sijl repos`](repos.md)
 - [All user docs](README.md) · [Project README](../README.md)

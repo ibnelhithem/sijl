@@ -33,6 +33,11 @@ Config file: /Users/you/.config/sijl/config.toml (found)
 No file is needed: without one, Sijl uses its defaults, your environment variables and your
 flags.
 
+Sijl reads this file and never changes it, with one exception you ask for:
+`sijl identities --add ADDRESS` adds an address of yours to `identity.emails`, after showing
+the change and getting your yes at a terminal. It keeps your comments and layout, and makes the
+file (readable only by you) if there is none ([docs/identities.md](identities.md#adding-your-addresses---add)).
+
 ## A complete example
 
 ```toml

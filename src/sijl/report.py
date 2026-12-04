@@ -26,7 +26,7 @@ from bisect import bisect_right
 from calendar import monthrange
 from collections import Counter, defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -194,13 +194,14 @@ def build_listing(
         address = user_email(git, held.repo)
         if address:
             marks[address.casefold()] += 1
-    return listing(
+    listed = listing(
         collection,
         configured,
         window=window,
         user_email=marks,
         not_scanned=found.skipped + collection.skipped,
     )
+    return replace(listed, repos=tuple(found.repos))  # one whose history failed is still one
 
 
 def build_report(

@@ -1,7 +1,8 @@
 """Where `report --out` may write, and how it writes.
 
-Sijl never writes into a repository it reads, and the report file is
-the one thing it writes. So `--out` is checked against every scanned repository — its git dir and
+Sijl never writes into a repository it reads, and the report file is one of the two files it
+writes (the other is the config file, only with `identities --add`, after a yes:
+configedit.py). So `--out` is checked against every scanned repository — its git dir and
 its work trees, the main one and every linked worktree — and the rules are:
 
 - **Git's own files** — a git dir (`.git`, a bare repository, the common dir that holds every
@@ -119,6 +120,18 @@ def _walk(folder: Path) -> tuple[int, list[Identity]]:
         os.close(fd)
         raise
     return fd, opened
+
+
+def open_folder(folder: Path) -> tuple[int, list[Identity]]:
+    """`folder` (absolute, its links already resolved) opened from `/` down, never through a
+    link, and the identity of every folder on the way, itself included: where configedit.py
+    writes the config file, decided on what it opened as `write()` here decides. A link on the
+    way (one swapped in since the path was resolved) raises OSError(ELOOP). The caller closes
+    the descriptor."""
+    try:
+        return _walk(folder)
+    except _Link:
+        raise OSError(errno.ELOOP, "a symbolic link is on the way", str(folder)) from None
 
 
 def _fd_identity(fd: int) -> Identity:
