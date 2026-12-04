@@ -146,7 +146,10 @@ def test_the_default_listing_is_for_reading(discovery_tree):
     assert result.exit_code == 0, result.output
     text = result.stdout
     assert text.startswith("Repositories (5)\n")
-    assert f"- app — {tree.app.path}\n  5 linked worktrees:\n" in text
+    assert (
+        f"- app — {tree.app.path}\n  no remote branches: nothing to refresh\n"
+        "  5 linked worktrees:\n"
+    ) in text
     assert f"  - {tree.outside / 'review'} — branch review — locked\n" in text
     assert (
         f"  - {tree.outside / 'gone'} — detached at {tree.app.head()[:8]} — its folder is gone\n"

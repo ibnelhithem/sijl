@@ -16,12 +16,14 @@ from __future__ import annotations
 import os
 import re
 import stat
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import date
 from pathlib import Path
 
 from sijl.git import GitError, GitRunner, parse_worktrees_z
 from sijl.models import Repo, Skipped, Worktree
+from sijl.refreshed import Refreshed, described
 from sijl.text import json_text, printable
 
 DEFAULT_MAX_DEPTH = 4
@@ -507,10 +509,22 @@ def _once(items: list[Skipped]) -> tuple[Skipped, ...]:
 # ------------------------------------------------------------------------- `sijl repos`
 
 
-def listing(found: Discovery) -> dict[str, object]:
+def listing(
+    found: Discovery, refreshed: Mapping[Path, Refreshed] | None = None
+) -> dict[str, object]:
     """What `sijl repos --json` prints. Every list is already in a fixed order — repositories
     by name then path, worktrees and skipped paths by path — so two runs over the same folders
-    print the same bytes, whatever the order of the roots."""
+    print the same bytes, whatever the order of the roots. `refreshed` (by common dir) adds each
+    repository's last refresh: an ISO time in UTC, or null and why."""
+
+    def refresh(repo: Repo) -> dict[str, object]:
+        if refreshed is None:
+            return {}
+        last = refreshed[repo.common_dir]
+        return {
+            "remote_refreshed": last.at.isoformat() if last.at is not None else None,
+            "remote_refreshed_unknown": last.unknown or None,
+        }
 
     def entry(s: Skipped) -> dict[str, str]:
         return {"path": str(s.path), "reason": s.reason}
@@ -533,6 +547,7 @@ def listing(found: Discovery) -> dict[str, object]:
                     }
                     for w in repo.worktrees
                 ],
+                **refresh(repo),
             }
             for repo in found.repos
         ],
@@ -541,9 +556,9 @@ def listing(found: Discovery) -> dict[str, object]:
     }
 
 
-def listing_json(found: Discovery) -> str:
+def listing_json(found: Discovery, refreshed: Mapping[Path, Refreshed] | None = None) -> str:
     """Exact values (a folder name round-trips), with terminal controls escaped (text.py)."""
-    return json_text(listing(found))
+    return json_text(listing(found, refreshed))
 
 
 def _worktree_line(w: Worktree) -> str:
@@ -556,11 +571,18 @@ def _worktree_line(w: Worktree) -> str:
     return f"  - {w.path} — {' — '.join(notes)}"
 
 
-def render_listing(found: Discovery) -> str:
+def render_listing(
+    found: Discovery,
+    refreshed: Mapping[Path, Refreshed] | None = None,
+    *,
+    today: date | None = None,
+    stale_after: str = "30d",
+) -> str:
     """The plain-text listing: repositories with their linked worktrees, then every path not
     scanned and every folder pruned, each with its reason. Every section is always there, so an
     empty one says "none" rather than vanishing. Each line goes through `printable()`: names,
-    paths and git's own words may carry terminal controls."""
+    paths and git's own words may carry terminal controls. With `refreshed` (by common dir) and
+    `today`, each repository's last refresh is on the line below it."""
     out = [f"Repositories ({len(found.repos)})"]
     for repo in found.repos:
         line = f"- {repo.name} — {repo.path}"
@@ -569,6 +591,8 @@ def render_listing(found: Discovery) -> str:
         if repo.superproject:
             line += f" — submodule of {repo.superproject}"
         out.append(line)
+        if refreshed is not None and today is not None:
+            out.append(f"  {described(refreshed[repo.common_dir], today, stale_after)}")
         if repo.worktrees:
             n = len(repo.worktrees)
             out.append(f"  {n} linked worktree{'' if n == 1 else 's'}:")
