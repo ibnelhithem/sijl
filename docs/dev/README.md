@@ -8,7 +8,8 @@ For people changing Sijl's code. User-facing docs live one level up in [`docs/`]
 - **[`code/`](code/)** — notes per module, added as modules change: what the module does, why it
   is built that way, the gotchas. So far: [`authors.py`](code/authors.md),
   [`suggest.py`](code/suggest.md) and [`configedit.py`](code/configedit.md) (`sijl identities`,
-  [ADR 0005](decisions/0005-sijl-identities.md)).
+  [ADR 0005](decisions/0005-sijl-identities.md)), and [`refreshed.py`](code/refreshed.md) (how
+  old each remote's picture is, [ADR 0006](decisions/0006-how-old-the-remote-picture-is.md)).
 
 ## How Sijl fits together
 
@@ -41,6 +42,7 @@ discover → collect + normalize (every author) → authors + suggest → text /
 | `remotes.py` | Remote URLs parsed strictly (credentials dropped) into GitHub / GitLab links |
 | `digest.py`, `ids.py`, `redact.py` | The compact evidence text for AI, its id grammar, and the redaction of other people |
 | `ai.py`, `ask.py`, `citations.py` | The optional Claude tier: preview, consent, the client, and positive citation checks |
+| `refreshed.py` | When each repository's remote branches were last fetched: read, never fetched |
 | `outfile.py`, `configedit.py`, `text.py`, `config.py`, `window.py`, `cli.py` | Safe file writing (the report, and the config with `identities --add`), terminal-safe text, settings, periods, the commands |
 
 ## Rules that keep Sijl safe — read before changing how repositories are read
