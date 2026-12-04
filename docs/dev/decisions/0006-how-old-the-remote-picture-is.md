@@ -16,20 +16,24 @@ What constrained the answer: no network and no write (no `git fetch`, no lock fi
 of anything a remote's URL is in (remote URLs may hold secrets); every repository, bare and
 worktrees included; a repository with no remote must not look "fresh".
 
-Measured on synthetic repositories (`tests/gitfactory.py`, `tests/test_refreshed.py`): a clone
-writes a reflog entry `clone: from <path>` and no `FETCH_HEAD`; a fetch that moves a branch
+Measured on synthetic repositories (`tests/gitfactory.py`, `tests/test_refreshed.py`, git
+2.43): a clone writes a reflog entry `clone: from <path>` for `origin/HEAD` only, and no
+`FETCH_HEAD`; a fetch that fails after git started it leaves an empty `FETCH_HEAD` with a new
+time; a fetch that moves a branch
 writes `fetch …` and `FETCH_HEAD`; a fetch with nothing new writes only `FETCH_HEAD`; a push
 writes `update by push`; a fetch in a linked worktree writes `worktrees/<id>/FETCH_HEAD`; a reflog
 entry's time is the committer date of the environment, so the tests set it exactly.
 
 ## Decision
 
-1. **Last refreshed** = the newest of `FETCH_HEAD`'s modification time (the repository's git dir
-   and every linked worktree's own) and the newest remote-tracking reflog entry written by a
-   fetch, a pull or a clone. A push is not a refresh.
+1. **Last refreshed** = the newest of `FETCH_HEAD`'s modification time when it is not empty (the
+   repository's git dir and every linked worktree's own) and the newest remote-tracking reflog
+   entry written by a fetch, a pull or a clone. A push is not a refresh; a failed fetch is not
+   either. A time no clock can hold (after the year 9999, or before 1970) is left out.
 2. **git chooses and prints only the dates**: `git log --walk-reflogs --glob=refs/remotes
-   --basic-regexp --grep-reflog=^fetch --grep-reflog=^pull --grep-reflog=^clone: --format=%gd
-   --date=unix`. No reflog message, and so no remote URL, reaches Sijl. `FETCH_HEAD` is only
+   --basic-regexp --grep-reflog=^fetch --grep-reflog=^pull --grep-reflog=^clone: --max-count=1
+   --encoding=UTF-8 --format=%gd --date=unix`: the newest entry only, whatever the repository's
+   own pattern type, date format or output encoding. No reflog message, and so no remote URL, reaches Sijl. `FETCH_HEAD` is only
    `lstat`ed. A `git for-each-ref --count=1 refs/remotes` first tells "no remote branches".
 3. **Unknown, never fresh**: no remote branches (nothing to refresh, never named), no fetch
    recorded, or git failing on that repository (the run goes on); the last two count as out of
@@ -68,7 +72,16 @@ entry's time is the committer date of the environment, so the tests set it exact
 
 ## Consequences
 
-- Two read-only git commands per repository in `report` and `repos` (each a few milliseconds).
+- Two read-only git commands per repository in `report` and `repos`. The reflog walk asks for
+  the newest entry only: the review measured a full walk growing with refs × entries (18 s at
+  32,000 remote branches with one entry each, on a synthetic repository) and 0.6 s with
+  `--max-count=1`.
+- What it cannot tell, named in the user docs: a fetch of something else (one pull request's
+  ref, an address, a second remote) writes `FETCH_HEAD` and counts as a refresh although the
+  remote branches read did not move, and with several remotes the newest counts (reading
+  `FETCH_HEAD` would tell, but it names remote addresses); a single-branch clone of a
+  non-default branch has no clone entry until its first fetch; a forged newest date makes the
+  repository "no fetch recorded".
 - Every report with remote branches has one more *Caveats* line, even when all is fresh ("was
   today"): the golden report changed by that line.
 - `repos --json` gains two keys per repository; it has no `schema_version` yet (ADR 0005's D8

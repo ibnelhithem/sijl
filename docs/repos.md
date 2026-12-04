@@ -48,7 +48,7 @@ The readable list has three parts, always in this order and always present (an e
 ```text
 Repositories (3)
 - api — /Users/you/code/work/api
-  remote branches refreshed 2026-10-01, 63 days ago: older than 30d (scan.stale_after), run git fetch there
+  remote branches refreshed 2026-10-01, 63 days ago: not refreshed within 30d (scan.stale_after), run git fetch there
 - notes — /Users/you/code/personal/notes
   no remote branches: nothing to refresh
   1 linked worktree:
@@ -70,8 +70,9 @@ Not searched, by rule (1)
    it is parked at, *detached*), marked *locked* when git was told to keep it, and *its folder is
    gone* when the folder was deleted but git still remembers it. On the line below the
    repository: when its **remote branches were last refreshed** (the last `git fetch`, `git pull`
-   or clone, in your computer's time zone) and how long ago, marked *older than …* when that is
-   longer ago than `scan.stale_after` (30 days by default). *No remote branches* means there is
+   or clone, in your computer's time zone) and how long ago, marked *not refreshed within …*
+   when that is longer ago than `scan.stale_after` (30 days by default, counted as `--last`
+   counts: today included). *No remote branches* means there is
    nothing to refresh; *no fetch recorded* means there are remote branches but neither git's
    `FETCH_HEAD` nor their history says when they were fetched. Sijl never fetches: run
    `git fetch` in that folder. The report's *Caveats* says the same

@@ -395,7 +395,8 @@ clone. A clone last fetched two months ago misses every merge and push since: pu
 merged since look *not delivered*, and work you pushed from another computer is not counted at
 all. So *Caveats* says how old the picture is:
 
-- always, when a repository read has remote branches: "The oldest refresh of remote branches
+- when a repository read has remote branches and Sijl can tell when they were refreshed: "The
+  oldest refresh of remote branches
   (`git fetch`) was 63 days ago, in api: Sijl reads what the last fetch brought, and never
   fetches.";
 - when some were not refreshed within `scan.stale_after` (30 days by default, written like
@@ -406,12 +407,26 @@ all. So *Caveats* says how old the picture is:
 
 Run `git fetch` in those clones and run the report again. Sijl itself never fetches.
 
-How "last refreshed" is found, without reading anything a fetch could have changed and without
-the network: the newest of two dates, the time `FETCH_HEAD` was last written (every fetch and
-pull writes it, also in a linked worktree) and the newest entry a fetch, a pull or a clone
-wrote in the remote branches' history (the reflog). A push is not a refresh: it moves one remote
-branch, not the others. A repository whose reflogs are turned off and that was never fetched
-since cloning says *no fetch recorded*, never "fresh".
+How "last refreshed" is found, without the network and without reading the remote's address or
+what it sent: the newest of two dates, the time `FETCH_HEAD` was last written by a fetch that
+got an answer (every fetch and pull writes it, also in a linked worktree) and the newest entry a
+fetch, a pull or a clone wrote in the remote branches' history (the reflog). A push is not a
+refresh: it moves one remote branch, not the others. A repository whose reflogs are turned off
+and that was never fetched since cloning says *no fetch recorded*, never "fresh".
+
+What it cannot tell, and which way it errs:
+
+- **A fetch that failed** (offline, no VPN, the remote gone) is not a refresh: git empties
+  `FETCH_HEAD` before it connects, and an empty one is not counted.
+- **A fetch of something else counts.** `git fetch origin refs/pull/12/head` (what checking out a
+  fork's pull request does), `git fetch <address> main`, or a fetch of a second remote writes
+  `FETCH_HEAD` too, although the remote branches Sijl reads did not move. With several remotes,
+  the newest refresh of any of them is the answer. Run a plain `git fetch` when in doubt.
+- **A single-branch clone of a branch other than the default** (`git clone --single-branch -b
+  side`) says *no fetch recorded* until its first fetch: git writes the clone's entry only for
+  the remote's default branch (`origin/HEAD`).
+- **A date no clock can hold** in that history (corrupt, or forged) makes the repository *no
+  fetch recorded*: it is named, and the run goes on.
 
 ## Rebased and cherry-picked copies
 

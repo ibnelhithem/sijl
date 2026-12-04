@@ -24,9 +24,12 @@ every repository found and passes the answers to `discover.listing()` / `render_
   nothing changed**, but a fresh clone has none, and `fetch.writeFetchHEAD=false` or
   `--no-write-fetch-head` skips it. A fetch in a linked worktree writes that worktree's own
   (`<common dir>/worktrees/<id>/FETCH_HEAD`), so every git dir is looked at (`_git_dirs()`:
-  `scandir`, folders only, never through a link).
-- The remote-tracking reflogs: a clone writes `clone: from <url>` and a fetch or pull that moves
-  a branch writes `fetch …` / `pull …`, but a fetch that brings nothing writes no entry, and a
+  `worktrees` is `lstat`ed first and left alone when it is a link, then `scandir`, folders
+  only). git empties `FETCH_HEAD` before it connects, so a fetch that failed leaves an empty
+  one with a new time: an empty `FETCH_HEAD` is not counted.
+- The remote-tracking reflogs: a clone writes `clone: from <url>` (for `origin/HEAD` only, so a
+  single-branch clone of another branch has none) and a fetch or pull that moves a branch
+  writes `fetch …` / `pull …`, but a fetch that brings nothing writes no entry, and a
   bare repository keeps no reflogs by default.
 
 The newest of all of them is the answer. Neither date alone would do: a clone never fetched
@@ -39,8 +42,12 @@ since has only the reflog; a clone fetched every day with nothing new has only `
 and print only `origin/main@{1796392582}`. A clone's message names the remote's URL, which can
 hold a password or a token (the danger-zone rule: remote URLs are hostile and may hold secrets),
 so Sijl never asks for it. `--basic-regexp` is given because a repository's own config can
-change the pattern type (`grep.patternType`); `--date=unix` and `--format` override `log.date` and
-`format.pretty` the same way. A ref name cannot hold `@{`, so the last one starts the date
+change the pattern type (`grep.patternType`); `--date=unix`, `--format` and `--encoding=UTF-8`
+override `log.date`, `format.pretty` and `i18n.logOutputEncoding` the same way. `--max-count=1`
+asks for the newest entry only: git's reflog walk looks across every reflog for each line it
+prints, so a full walk cost refs × entries (18 s at 32,000 remote branches). A date no clock
+can hold (`_sane()`: before 1970 or after 9999) is left out, from the reflog or `FETCH_HEAD`, so
+a forged one makes the repository "no fetch recorded" instead of stopping the run. A ref name cannot hold `@{`, so the last one starts the date
 (`_stamp()`).
 
 - `--glob` that matches nothing prints nothing: `git log --walk-reflogs` with no revision would
@@ -67,9 +74,13 @@ never a negative age.
 
 ## Gotchas
 
-- **Cost:** two git commands per repository, in `report` and in `repos`. Both read refs only:
-  no object is read, nothing is written, no network (`GIT_OPTIONAL_LOCKS=0`, as for every git
-  call). The tests assert the exact argv.
+- **Cost:** two git commands per repository, in `report` and in `repos`. The reflog walk reads
+  each entry's commit (an entry whose commit is missing is skipped by git); nothing is written,
+  no network (`GIT_OPTIONAL_LOCKS=0`, as for every git call). The tests assert the exact argv.
+- **What it cannot tell** (user docs, ADR 0006): a fetch of something else (one pull request's
+  ref, an address, a second remote) counts, and with several remotes the newest counts.
+- **`scan.stale_after` is a century at most** (`parse_stale_after()`): a longer length would
+  reach back before the year 1, and `window.resolve()` would refuse it in the middle of a run.
 - **Caveats are not changed by a repository with no remote**: the existing "No remote-tracking
   branches in …" line already names those with commits.
 - **The report's age is measured from `generated_on`**, the repos listing's from `_today()`.
