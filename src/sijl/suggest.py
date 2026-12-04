@@ -173,28 +173,37 @@ def _evidence_name(key: str) -> bool:
 
 
 def within_two_letters(a: str, b: str) -> bool:
-    """At most LOOK_ALIKE_LETTERS letters inserted, deleted or replaced between `a` and `b`
-    (a Levenshtein distance). Only the cells near the diagonal are computed: a cell further than
-    LOOK_ALIKE_LETTERS from it is more than that anyway, so it holds `far`, and every value is
-    capped at `far` (a capped one never brings another under it). It stops as soon as a whole
-    row is `far`: a few letters into two different names."""
-    k = LOOK_ALIKE_LETTERS
-    if abs(len(a) - len(b)) > k or max(len(a), len(b)) > _LONGEST_NAME:
+    """At most two letters inserted, deleted or replaced between `a` and `b`: a Levenshtein
+    distance of LOOK_ALIKE_LETTERS (2) or less, decided exactly in a few comparisons of whole
+    strings, however long or alike the names (a hostile history can make every name a hundred
+    letters, alike until the last). The letters both start and end with change nothing, so they
+    are cut off; what is left starts with an edit, made one of three ways, and then must be the
+    same or one edit apart, which can only be at its end (`_one_apart()`)."""
+    if abs(len(a) - len(b)) > LOOK_ALIKE_LETTERS or max(len(a), len(b)) > _LONGEST_NAME:
         return False
-    far = k + 1
-    previous = [min(j, far) for j in range(len(b) + 1)]
-    for i, x in enumerate(a, 1):
-        current = [far] * (len(b) + 1)
-        current[0] = min(i, far)
-        low, high = max(1, i - k), min(len(b), i + k)
-        for j in range(low, high + 1):
-            current[j] = min(
-                previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (x != b[j - 1]), far
-            )
-        if min(current[max(0, i - k) : high + 1]) >= far:
-            return False
-        previous = current
-    return previous[-1] <= k
+    start = _shared(a, b)
+    a, b = a[start:], b[start:]
+    end = _shared(a[::-1], b[::-1])
+    a, b = a[: len(a) - end], b[: len(b) - end]
+    return a == b or any(_one_apart(x, y) for x, y in ((a[1:], b[1:]), (a[1:], b), (a, b[1:])))
+
+
+def _one_apart(a: str, b: str) -> bool:
+    """The same, or one edit apart, for two strings whose last letters differ (or one is empty):
+    the edit can then only be at the end."""
+    return a == b or a[:-1] == b[:-1] or a[:-1] == b or a == b[:-1]
+
+
+def _shared(a: str, b: str) -> int:
+    """How many first letters `a` and `b` share, found by halving: a few slice comparisons."""
+    low, high = 0, min(len(a), len(b))
+    while low < high:
+        middle = (low + high + 1) // 2
+        if a[:middle] == b[:middle]:
+            low = middle
+        else:
+            high = middle - 1
+    return low
 
 
 class _Branches:
@@ -422,8 +431,9 @@ def suggest(
     by_use = sorted(your_spellings, key=lambda key: (-your_spellings[key].total(), key))
     compared = [(key, _most(your_spellings[key])) for key in by_use[:YOUR_NAMES_COMPARED]]
     found.names_left_out = len(by_use) - len(compared)
+    like: dict[str, str | None] = {}
     for address in sorted(names_of.keys() - found.evidence.keys()):
-        alike = _look_alike(names_of[address], keys, compared)
+        alike = _look_alike(names_of[address], keys, compared, like)
         if alike:
             found.look_alikes[address] = alike
     return found
@@ -438,17 +448,26 @@ def _look_alike(
     names: Counter[tuple[str, Repo]],
     keys: dict[str, str],
     compared: list[tuple[str, str]],
+    like: dict[str, str | None],
 ) -> LookAlike | None:
     """An address's first name (most used first) within two letters of one of your names
-    compared: (name key, as you write it most), your most used first."""
+    compared: (name key, as you write it most), your most used first. `like` keeps each name
+    key's answer: a name written with thousands of addresses is compared once."""
     used: Counter[str] = Counter()
     for (name, _), n in names.items():
         used[name] += n
     for name, _ in sorted(used.items(), key=lambda item: (-item[1], item[0])):
         key = _named(name, keys)
-        if not _evidence_name(key):
-            continue
-        for yours, spelling in compared:
-            if key != yours and within_two_letters(key, yours):
-                return LookAlike(name, spelling)
+        if key not in like:
+            like[key] = (
+                next(
+                    (s for yours, s in compared if key != yours and within_two_letters(key, yours)),
+                    None,
+                )
+                if _evidence_name(key)
+                else None
+            )
+        spelling = like[key]
+        if spelling is not None:
+            return LookAlike(name, spelling)
     return None

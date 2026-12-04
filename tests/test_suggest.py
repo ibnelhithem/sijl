@@ -10,6 +10,7 @@ counted (that is proven through `report` in tests/test_suggest_counting.py).
 from __future__ import annotations
 
 import random
+from itertools import product
 
 from sijl.identity import IdentitySet
 from sijl.models import RawCommit, Reach
@@ -415,3 +416,35 @@ def test_within_two_letters_agrees_with_the_full_distance() -> None:
     long = "x" * 99
     assert within_two_letters(long + "a", long + "b")  # the full length, one letter apart
     assert not within_two_letters("abc" + long[3:] + "x", "xyz" + long[3:] + "x")
+
+
+def test_within_two_letters_agrees_with_the_full_distance_on_every_short_pair() -> None:
+    """Every pair of words of two letters up to six long, and of three letters up to four."""
+    for alphabet, longest in (("ab", 6), ("abc", 4)):
+        words = ["".join(w) for n in range(longest + 1) for w in product(alphabet, repeat=n)]
+        for a in words:
+            for b in words:
+                assert within_two_letters(a, b) == (_distance(a, b) <= LOOK_ALIKE_LETTERS), (a, b)
+
+
+def test_look_alikes_cost_little_however_long_and_alike_the_names() -> None:
+    """A hostile history: names of a hundred letters, yours and others', alike until their last
+    letters, so a comparison letter by letter can never stop early; and one such name written
+    with thousands of addresses. Each costs a few comparisons, and a name is compared once."""
+    stem = "Alex " + "e" * 90
+
+    def alike(n: int):
+        yours = [c for i in range(YOUR_NAMES_COMPARED)
+                 for c in made(Who(f"{stem} {_letters(i, 'abcdefgh')}", ME.email), 1)]  # fmt: skip
+        others = [c for i in range(n) for c in made(Who(f"{stem} {_letters(i, 'stuvwxyz')}",
+                                                        f"o{i}@mail.test"), 1)]  # fmt: skip
+        return collection(held("app", *yours, *others))
+
+    def repeated(n: int):
+        yours = [c for i in range(YOUR_NAMES_COMPARED)
+                 for c in made(Who(f"{stem} {_letters(i, 'abcdefgh')}", ME.email), 1)]  # fmt: skip
+        others = [c for i in range(n) for c in made(Who(f"{stem} wxyz", f"o{i}@mail.test"), 1)]
+        return collection(held("app", *yours, *others))
+
+    for make in (alike, repeated):
+        assert growth_problem(lambda h: suggest(h, MINE, {}), make, (1000, 2000, 4000, 8000)) == ""
