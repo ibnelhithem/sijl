@@ -76,40 +76,59 @@ is the unknown, so the pairing runs the other way (`_squashed()`):
 
 - the squash: a commit in `rc.github_commits` that `deliveries.parse_squash()` accepts, not
   written by one of your addresses, taken once however many clones hold it, and counted in the
-  first;
+  first, if it is in the period (`rc.commits`: the lookback is read to pair, not to count);
 - the branch commits: anyone's, on no mainline (`Reach` below `MAINLINE`), from the period and
   the lookback, in the clones holding the squash, written no later than it;
-- paired by two of `squash.py`'s signals: a branch tip with the squash's tree, or a subject its
-  message names (`squash.message_names()`, `normalise_subject()`);
-- evidence when nothing it pairs with is someone else's, **and** a tip pairs whose whole branch
-  below is yours, or its title pairs, or every `* ` item its message lists pairs.
+- paired by two of `squash.py`'s signals, a subject its message names (`squash.message_names()`,
+  `normalise_subject()`) or a branch tip with the squash's tree, depending on its message:
+  - it lists `* ` items (GitHub's default lists the pull request's commits): every item pairs
+    with a commit's subject, or the title pairs with a commit whose own message lists exactly
+    these items (a one-commit pull request: GitHub copies the commit's message);
+  - it lists none: a tip pairs whose whole branch below is yours, or the title pairs;
+- **against**: anything it names (title or item) pairs with someone else's commit, or its tree
+  with a tip whose branch holds one, in **any** clone. Such an address gets no squash evidence
+  from any of its squashes.
 
-The branch below a tip is walked as `squash.py` step 3 walks it, through merges, and each
-commit's answer ("it and everything below it are yours") is kept, so every commit is walked once
-for all squashes (`_branch_is_yours()`, a loop with a stack: a branch can be any length). Sam's
-commit with your fix on top, squashed with the title alone, pairs by tree with your tip; the
-walk finds Sam's commit below it, so Sam is not suggested.
+The branch below a tip is walked as `squash.py` step 3 walks it, through merges, down to a
+commit read on a mainline (`Reach.MAINLINE`, a `Mainline`'s merges and base). Each commit gets
+one of three answers, kept so every commit is walked once for all squashes
+(`_branch_is_yours()`, a loop with a stack: a branch can be any length): it and everything below
+it are yours (`True`), one is someone else's (`False`), or one was never read (`None`: written
+before the lookback and rebased since, a copy collapsed by `normalize.py`, a shallow clone's
+end). A tip pairs only on `True`, and only `False` is evidence against: not knowing is neither.
+Sam's commit with your fix on top, squashed with the title alone, pairs by tree with your tip;
+the walk finds Sam's commit below it (`False`), so Sam is not suggested, and if Sam's commit was
+never read (`None`), the tip pairs with nothing.
 
-Why "every item": GitHub deletes a merged branch, so Sam's pull request's own commits are often
-not in your clone. Its message lists them (`* feat: login`, `* address review comments`); one
-unrelated commit of yours with the second subject would make "all paired commits are yours"
-true. Requiring every listed item to pair closes that. A title alone is enough, though: in a
-one-commit pull request the title is the commit's subject, and GitHub copies the commit's body,
-whose bullets are not commits.
+Why every item, and why the title is not enough beside them: GitHub deletes a merged branch, so
+a pull request's own commits are often not in your clone. Sam may open a pull request from your
+branch (its title is then your commit's subject) and push a commit of Sam's own; the message
+lists both, and only yours is here. Pairing the title alone would make Sam's address yours.
+Requiring every listed item closes that, and the exception is exact: a one-commit pull request's
+message is the commit's own, so the title pairs together with exactly the items that commit's
+message lists.
 
-Cost: each clone's commits are folded once into `_Branches` (per subject and per tip's tree, the
-earliest commit and the earliest one not yours), so a squash costs a look-up per name it lists,
-never a pass over the commits that share them. Before, a hostile history of thousands of
-squash-like commits naming one subject cost squashes × commits
+Why one squash against sinks the address: the rule counts squashes, and a colleague's address
+authors many squashes of the colleague's own commits. One of them holding only your commits
+(you pushed the fix to their branch) would otherwise read "it authored 1 GitHub squash merge of
+your commits". Your own noreply address rarely squash-merges a colleague's commit; when it does,
+it loses the squash line (and usually keeps the `name` one). Every rule here errs the same way:
+towards no suggestion.
+
+Cost: each clone's commits are folded once into `_Branches` (per subject, per subject with its
+items, and per tip's tree: the earliest commit, and the earliest one not yours), so a squash
+costs a look-up per name it lists, never a pass over the commits that share them. Before, a
+hostile history of thousands of squash-like commits naming one subject cost squashes × commits
 (`test_squash_pairing_grows_linearly_with_squashes_and_commits_sharing_one_subject`).
 
 Rejected: *running `squash.link_squashes()` itself.* It needs to know whose squashes they are
 before it starts, asks git which clones are one project (`Projects`), reads lines with `git log
 --numstat` for squashes it cannot link, and moves commits in and out of totals; this needs only
-"do the pairs belong to you", without git. So it differs from the report's linking in four
+"do the pairs belong to you", without git. So it differs from the report's linking in five
 named ways: no ticket signal; no "one commit, one squash" (any commit of someone else's with a
 listed subject is enough to say no, which errs towards no suggestion); clones are joined only
-when they hold the same squash; and a pull request stacked on a colleague's branch is no
+when they hold the same squash (evidence against is looked for in every clone); a squash that
+lists items needs every one; and a pull request stacked on a colleague's branch is no
 evidence.
 
 ### Names: folded as the redactor folds them, two words at least
@@ -118,14 +137,21 @@ Names are compared with `redact.name_key()`, the redactor's own folding (case, a
 blanks), so `ALEX  EXÄMPLE` is `Alex Example` here exactly as it is in the digest. A one-word
 name (`alex`, `root`, `ubuntu`) is never evidence and never a look-alike.
 
-### Look-alikes: two letters, and stopped early
+### Look-alikes: two letters, in a few string comparisons
 
-`within_two_letters()` is a Levenshtein distance computed only near the diagonal: a cell more
-than two from it is more than two anyway, so it holds `far` (3), and every value is capped
-there. A row costs five cells, and the walk stops as soon as a row is all `far`, a few letters
-into two different names. It never starts when the lengths differ by more than two or a "name"
-is longer than 100 characters. `test_within_two_letters_agrees_with_the_full_distance` checks it
-against the full distance on 3,000 random pairs.
+`within_two_letters()` decides "a Levenshtein distance of two or less" exactly, without the
+distance table. The letters both names start and end with change nothing, so they are cut off
+(`_shared()` finds how many by halving: a few slice comparisons, in C). What is left starts with
+an edit, made one of three ways (a letter replaced, deleted or inserted), and after it the two
+must be equal or one edit apart, and that edit can only be at the end, because the last letters
+differ (`_one_apart()`). That is some thirty comparisons of slices at most, whatever the
+names: a table, even one kept near its diagonal and stopped early, cost a hundred rows for two
+names of a hundred letters alike until their last ones, which a hostile history can write by
+the thousand (several seconds for 4,000 such names). It is never run when the lengths differ
+by more than two or a "name" is longer than 100 characters. Two tests check it against the full
+distance: every pair of words over two letters up to six long and three letters up to four,
+and 3,000 random pairs. Each name is compared once (`like`, by name key), however many
+addresses write it.
 
 Each other address is compared with your `YOUR_NAMES_COMPARED` most used names only. Without
 that bound, a history that writes thousands of names with your address cost others' names ×
@@ -154,8 +180,14 @@ The very same name is not a look-alike: it is the `name` rule, a suggestion with
 - **Each commit once.** `_commits()` skips a SHA already seen in an earlier clone, so a merge
   in two clones is one merge in the `name` and `mailmap` counts, as in the row's own counts.
 - **Known gaps** (named in the user docs): a branch in a clone that does not hold the squash is
-  not paired; a pull request of yours stacked on a colleague's branch is no evidence. Suggested
-  wrongly: someone with exactly your name, a colleague whose pull request holds only your
-  commits, and a colleague's one-commit pull request whose title is the very subject of an
-  unmerged commit of yours while their own commit is gone. The evidence line says why, so the
-  user can tell.
+  not paired; a pull request of yours stacked on a colleague's branch, or forked before the
+  lookback, is no evidence; an address that ever squash-merged a colleague's commit, or whose
+  squash names a subject a colleague also used, gets no squash evidence. Suggested wrongly:
+  someone with exactly your name; a colleague whose pull request holds only your commits and
+  who squash-merged nothing else here; a colleague's squash that lists no items and whose title
+  is the very subject of an unmerged commit of yours, or whose tree is exactly one of your tips
+  (the same lockfile update made twice from the same start), while their own commit is gone.
+  The evidence line says why, so the user can tell.
+- **git's `user.email` seeds every rule**, as a configured address does (D3, D5): a repository
+  whose own config holds a colleague's address (a folder copied from them) makes that address
+  "yours" for one step. It is marked on its row, so the user sees where it came from.

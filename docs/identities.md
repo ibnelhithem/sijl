@@ -155,21 +155,29 @@ suggested. An address is probably yours when:
 | `.mailmap ties it to …` | a repository's `.mailmap` turns it into one of your addresses, or one of yours into it |
 | `the same login, alexdoe, as …` | it is a GitHub or GitLab noreply address of the same account as a noreply address of yours, on the same host |
 | `the same account number as …` | the same, for an account renamed since: only the number in the two addresses is the same |
-| `it authored N GitHub squash merges of your commits` | GitHub's "Squash and merge" wrote it as the author of squash merges of your commits only |
+| `it authored N GitHub squash merges of your commits` | GitHub's "Squash and merge" wrote it as the author of N squash merges in the period, of your commits only |
 | `written as "Alex Doe", as … is` | it is written with a name one of your addresses is written with |
 
 - **Your login** comes only from a noreply address of yours. Sijl asks no server, and a remote
   URL's owner (`github.com/acme/app`) can be an organisation or a colleague, so it is never used.
   When both addresses carry the account's number (`40400001+alexdoe@…`), the number decides: a
   renamed account keeps it, and a login someone gave up and someone else took gets a new one.
+  GitHub's older addresses have no number (`alexdoe@users.noreply.github.com`): then the login
+  decides, and a login someone else took later looks the same.
 - **A squash merge** is paired with commits on no default branch, written before it, in the
   repository folders holding it, with two of the signals the report uses to link a squash to its
-  branch: a branch tip with the squash's tree, or a subject its message names. It is evidence
-  when its tree pairs with a tip and the whole branch below that tip is yours, or its title
-  pairs (a one-commit pull request), or every commit its message lists (`* …`) pairs. If any
-  commit it pairs with is someone else's, it is no evidence: Sam's pull request with one commit
-  of yours on its branch does not make Sam's address yours, and neither does a commit of yours
-  that only shares one subject with a pull request whose own commits are gone.
+  branch: a subject its message names, or a branch tip with the squash's tree. When its message
+  lists the pull request's commits (`* …`, GitHub's default), every one of them must pair with a
+  commit of yours, or the title must pair with a commit of yours whose own message lists exactly
+  those lines (a one-commit pull request: GitHub copies the commit's message). When it lists
+  none, its title must pair, or its tree must pair with a branch tip whose whole branch below,
+  down to the default branch, is yours: a commit there that Sijl did not read (written before
+  the period's lookback, say) means the branch is not known to be yours.
+- **Anything someone else's is evidence against.** If a squash names a commit of someone
+  else's, in any repository folder, the address that authored it gets no squash evidence at
+  all, from that squash or any other: Sam's address squash-merged Sam's own pull requests, so
+  one pull request holding only your commits does not make it yours. Only squash merges in the
+  period are counted.
 - **A name** is compared ignoring case, accents and spacing (`ALEX  DÖE` is `Alex Doe`), and only
   a name of two words or more counts: `alex` alone names half an office.
 - **Not you:** an address with no evidence whose name is at most two letters away from one of
@@ -177,7 +185,8 @@ suggested. An address is probably yours when:
   yours (a typo on another computer), you can still add it yourself. Names are compared with
   your 10 most used names only, so a history that writes thousands of names with your address
   cannot slow the listing down; when you have more, the listing ends with `Not you was looked for
-  among your 10 most used names only: N more were left out.`
+  among your 10 most used names only: N more were left out.` A "name" longer than 100 characters
+  is never compared: no name is that long.
 
 A suggestion is only a line of text: the report counts an address only once it is in
 `identity.emails`, and a name never makes a commit count.
@@ -222,13 +231,17 @@ do not know; a renamed, removed or re-meant field raises it, and the changelog s
   one their branch commits were written with. That is the double-count protection working, not
   lost work.
 - **Authors only, like the report.** Committers and `Co-authored-by` people are not listed.
-- **What a suggestion can miss or get wrong.** A squash merge is paired only with commits in the
-  repository folders that hold it: a branch you pushed from a clone that has not fetched the
-  squash yet is not seen. A pull request of yours stacked on a colleague's branch is no evidence,
-  because the branch below your tip is not all yours. Someone with exactly your name is
-  suggested; so is a colleague who opened a pull request holding only your commits, and one whose
-  one-commit pull request has the very subject of an unmerged commit of yours while their own
-  commit is gone from your clone. Read the evidence before you add an address.
+- **What a suggestion can miss or get wrong.** It errs towards suggesting nothing. A squash
+  merge is paired only with commits in the repository folders that hold it: a branch you pushed
+  from a clone that has not fetched the squash yet is not seen. A pull request of yours stacked
+  on a colleague's branch, or forked from the default branch before the period's lookback, is no
+  evidence; neither is an address that ever squash-merged a colleague's commit, nor one whose
+  squash names a subject a colleague also used. Wrongly suggested: someone with exactly your
+  name; a colleague whose pull request holds only your commits and who squash-merged nothing
+  else here; a colleague's pull request whose message lists no commits and whose title is the
+  very subject of an unmerged commit of yours, or whose change is exactly one of yours (the same
+  lockfile update made twice from the same start) while their own commit is gone from your
+  clone. Read the evidence before you add an address.
 - **Each "adding it adds" is for that address alone.** Two rows can include the same commits
   (an address and the one a `.mailmap` maps onto it), so adding both grows the report by less
   than the two numbers added together.
