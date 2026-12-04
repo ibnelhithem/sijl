@@ -119,7 +119,8 @@ More, including installing from a downloaded wheel: [docs/install.md](docs/insta
    Every author address in those repositories, with its commits in the period and what adding
    it to `emails` would add to your report. It works before any address is configured, and it
    lists your colleagues too. Under *Probably yours* it suggests your other addresses, each with
-   its evidence: add only your own ([docs/identities.md](docs/identities.md)).
+   its evidence: add only your own, by hand or with `sijl identities --add ADDRESS`, which shows
+   the change and asks first ([docs/identities.md](docs/identities.md)).
 
 3. **Write the report:**
 
