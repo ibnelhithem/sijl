@@ -6,6 +6,7 @@ refresh; no remote branches, or no record, is "unknown", never "fresh"."""
 from __future__ import annotations
 
 import os
+import subprocess
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -13,7 +14,16 @@ import pytest
 
 from sijl.discover import probe
 from sijl.git import GitRunner
-from sijl.refreshed import NO_FETCH, NO_REMOTE, Refreshed, age, out_of_date, refreshed
+from sijl.refreshed import (
+    NO_FETCH,
+    NO_REMOTE,
+    Refreshed,
+    age,
+    described,
+    out_of_date,
+    parse_stale_after,
+    refreshed,
+)
 from tests.gitfactory import RepoBuilder, run_git
 
 CLONED = "2026-11-03T10:00:00+00:00"
@@ -124,7 +134,7 @@ def test_two_read_only_commands_and_no_reflog_message_reaches_sijl(upstream, tmp
         ("for-each-ref", "--count=1", "--format=%(refname)", "refs/remotes"),
         ("log", "--walk-reflogs", "--glob=refs/remotes", "--basic-regexp",
          "--grep-reflog=^fetch", "--grep-reflog=^pull", "--grep-reflog=^clone:",
-         "--format=%gd", "--date=unix"),
+         "--max-count=1", "--encoding=UTF-8", "--format=%gd", "--date=unix"),
     ]  # fmt: skip
     assert not any(b"s3cret" in out for out in git.outputs[-2:])
 
@@ -161,3 +171,57 @@ def test_the_age_in_words():
     assert age(noon.replace(day=2), today) == "1 day ago"
     assert age(noon.replace(month=11, day=3), today) == "30 days ago"
     assert age(noon.replace(day=9), today) == "today"  # a clock behind the fetch: not "-6 days"
+
+
+def test_a_failed_fetch_is_not_a_refresh(upstream, tmp_path):
+    """git empties FETCH_HEAD before it connects: a fetch that then fails (offline, no VPN, a
+    remote gone) leaves an empty file with a new time, and the remote branches as old as they
+    were."""
+    clone = cloned(upstream, tmp_path / "clone")
+    clone.git("remote", "set-url", "origin", str(tmp_path / "gone"))
+    failed = subprocess.run(["git", "-C", str(clone.path), "fetch", "-q"], capture_output=True)
+    assert failed.returncode != 0
+    assert (clone.path / ".git" / "FETCH_HEAD").stat().st_size == 0
+    assert answer(clone) == Refreshed(when(CLONED))
+
+
+def test_a_date_no_clock_can_hold_makes_it_unknown_and_the_run_goes_on(upstream, tmp_path):
+    """A hostile or corrupt reflog: year three million. Only the newest entry is asked for (a
+    walk of every one costs refs times entries), so the repository is "unknown", which is out of
+    date: never a crash, never "fresh"."""
+    clone = cloned(upstream, tmp_path / "clone")
+    log = clone.path / ".git" / "logs" / "refs" / "remotes" / "origin" / "HEAD"
+    sha = clone.head()
+    with log.open("a") as file:
+        file.write(f"{sha} {sha} Mallory <m@example.test> 99999999999999 +0000\tfetch: forged\n")
+    assert answer(clone) == Refreshed(None, NO_FETCH)
+
+
+def test_the_repositorys_output_encoding_cannot_hide_the_dates(upstream, tmp_path):
+    clone = cloned(upstream, tmp_path / "clone")
+    clone.git("config", "i18n.logOutputEncoding", "UTF-16")
+    assert answer(clone) == Refreshed(when(CLONED))
+
+
+def test_a_linked_worktrees_folder_that_is_a_link_is_not_followed(upstream, tmp_path):
+    clone = cloned(upstream, tmp_path / "clone")
+    elsewhere = tmp_path / "elsewhere" / "x"
+    elsewhere.mkdir(parents=True)
+    (elsewhere / "FETCH_HEAD").write_text("forged\n")
+    (clone.path / ".git" / "worktrees").symlink_to(elsewhere.parent, target_is_directory=True)
+    assert answer(clone) == Refreshed(when(CLONED))
+
+
+def test_a_length_longer_than_a_century_is_refused():
+    with pytest.raises(ValueError, match="100 years"):
+        parse_stale_after("2100y")
+    assert parse_stale_after("100y") == (100, "y")
+
+
+def test_the_line_says_within_as_the_caveats_do():
+    today = date(2026, 12, 3)
+    old = Refreshed(datetime(2026, 11, 3, 12, tzinfo=UTC))
+    assert described(old, today, "30d") == (
+        "remote branches refreshed 2026-11-03, 30 days ago: not refreshed within 30d "
+        "(scan.stale_after), run git fetch there"
+    )

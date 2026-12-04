@@ -40,8 +40,8 @@ def test_each_repository_says_when_its_remote_branches_were_refreshed(code):
     assert result.exit_code == 0, result.output
     text = result.stdout
     assert (
-        f"- api — {code / 'api'}\n  remote branches refreshed 2026-10-01, 63 days ago: older "
-        "than 30d (scan.stale_after), run git fetch there\n"
+        f"- api — {code / 'api'}\n  remote branches refreshed 2026-10-01, 63 days ago: "
+        "not refreshed within 30d (scan.stale_after), run git fetch there\n"
     ) in text
     assert f"- web — {code / 'web'}\n  remote branches refreshed 2026-12-02, 1 day ago\n" in text
     assert f"- alone — {code / 'alone'}\n  no remote branches: nothing to refresh\n" in text
