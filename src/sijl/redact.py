@@ -197,6 +197,12 @@ def _key(text: str) -> str:
     return " ".join(_fold_text(text).split())
 
 
+def name_key(name: str) -> str:
+    """A name as the redactor compares it (case, accents, dashes and blanks folded): also how
+    `sijl identities` compares the names written with two addresses (suggest.py)."""
+    return _key(name)
+
+
 # A word (letters, digits, `_`) or one other character that is not a blank: names are matched
 # as sequences of these, so a name is always whole words ("Sam" is never in "Samsung").
 _TOKEN = re.compile(r"\w+|[^\w\s]")

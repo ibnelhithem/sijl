@@ -118,7 +118,8 @@ More, including installing from a downloaded wheel: [docs/install.md](docs/insta
 
    Every author address in those repositories, with its commits in the period and what adding
    it to `emails` would add to your report. It works before any address is configured, and it
-   lists your colleagues too: add only your own ([docs/identities.md](docs/identities.md)).
+   lists your colleagues too. Under *Probably yours* it suggests your other addresses, each with
+   its evidence: add only your own ([docs/identities.md](docs/identities.md)).
 
 3. **Write the report:**
 

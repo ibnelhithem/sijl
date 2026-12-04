@@ -17,8 +17,10 @@ can be more than its row: the report would also count the commits written as oth
 that a `.mailmap` turns into this one. Those stay in their own rows (one commit, one row); the
 row only says how many of its "adding it adds" come that way.
 
-`listing()` puts the rows in the order the user reads them (configured first; then the rows
-git's `user.email` marks, by commits, by address), and both outputs come from it: the JSON
+`listing()` adds what suggest.py finds (the evidence that an address is probably yours, or that
+it only has a name like yours) and puts the rows in the order the user reads them (configured
+first, then probably yours, then the rest; inside each: the rows git's `user.email` marks, by
+commits, by address). Both outputs come from it: the JSON
 (`listing_data()`) and the text (`render_listing()`), so the text never shows a number the JSON
 lacks. Every line of text goes through `printable()` and the JSON through `json_text()`: names
 and addresses come from repositories and may carry terminal controls.
@@ -28,12 +30,22 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from sijl.collect import Collection
 from sijl.identity import IdentitySet
 from sijl.models import RawCommit, Repo, Skipped
+from sijl.suggest import (
+    MAILMAP,
+    NAME,
+    NOREPLY_LOGIN,
+    SQUASH,
+    YOUR_NAMES_COMPARED,
+    Evidence,
+    LookAlike,
+    suggest,
+)
 from sijl.text import json_text, printable
 from sijl.window import COUNTING_RULE, Window
 
@@ -57,6 +69,12 @@ class Row:
     repositories: tuple[tuple[Repo, int], ...]  # where its commits are, most first
     configured: bool  # the address itself is one of identity.emails
     user_email_in: int = 0  # repositories where git's `user.email` is this address: a mark only
+    evidence: tuple[Evidence, ...] = ()  # why it is probably yours (suggest.py): never counted
+    look_alike: LookAlike | None = None  # only a name like yours: "not you", never suggested
+
+    @property
+    def probably_yours(self) -> bool:
+        return bool(self.evidence) and not self.configured
 
 
 @dataclass
@@ -150,14 +168,21 @@ class Listing:
 
     window: Window
     configured: tuple[str, ...]  # identity.emails as matched (casefolded), sorted
-    rows: tuple[Row, ...]  # configured first, then the rest; inside each: marked, commits, address
+    rows: tuple[Row, ...]  # configured, probably yours, the rest; inside: marked, commits, address
     user_email: tuple[tuple[str, int], ...]  # git's user.email: (address, repositories), sorted
     repos_read: int
     not_scanned: tuple[Skipped, ...]
+    your_names_left_out: int = 0  # suggest.py: your names no look-alike was sought against
 
 
-def _reading_order(row: Row) -> tuple[bool, bool, int, str]:
-    return (not row.configured, not row.user_email_in, -row.commits, row.address.casefold())
+def _reading_order(row: Row) -> tuple[bool, bool, bool, int, str]:
+    return (
+        not row.configured,
+        not row.probably_yours,
+        not row.user_email_in,
+        -row.commits,
+        row.address.casefold(),
+    )
 
 
 def listing(
@@ -168,16 +193,27 @@ def listing(
     user_email: Mapping[str, int] | None = None,
     not_scanned: Sequence[Skipped] = (),
 ) -> Listing:
-    """The listing of `collection` (counted for every author, `report.counted()`), with the
-    rows in reading order: two runs over the same history give the same listing."""
+    """The listing of `collection` (counted for every author, `report.counted()`), with what
+    suggest.py finds on each row and the rows in reading order: two runs over the same history
+    give the same listing."""
     marks = Counter({address.casefold(): n for address, n in (user_email or {}).items()})
+    hints = suggest(collection, configured, marks)
+    found = [
+        replace(
+            r,
+            evidence=hints.evidence.get(r.address.casefold(), ()),
+            look_alike=hints.look_alikes.get(r.address.casefold()),
+        )
+        for r in rows(collection, configured, marks)
+    ]
     return Listing(
         window=window,
         configured=tuple(sorted(configured.emails)) if configured else (),
-        rows=tuple(sorted(rows(collection, configured, marks), key=_reading_order)),
+        rows=tuple(sorted(found, key=_reading_order)),
         user_email=tuple(sorted(marks.items())),
         repos_read=len(collection.repos),
         not_scanned=tuple(not_scanned),
+        your_names_left_out=hints.names_left_out,
     )
 
 
@@ -185,13 +221,21 @@ def listing_data(found: Listing) -> dict[str, object]:
     """What `sijl identities --json` prints: the data of the text, nothing more or less, apart
     from the next-step sentence (JSON is data). The counts of `names` and `repositories` are of
     every commit found with the address, merges and commits not pushed yet included: they say
-    where it is used; `commits` is what the report counts."""
+    where it is used; `commits` is what the report counts. `evidence` and `not_you` are what
+    suggest.py found; neither changes `status`: only the configured addresses are counted."""
+
+    def where(found: tuple[tuple[Repo, int], ...]) -> list[dict[str, object]]:
+        return [{"name": repo.name, "path": str(repo.path), "count": n} for repo, n in found]
 
     def row(r: Row) -> dict[str, object]:
+        marks = ["user_email"] if r.user_email_in else []
+        marks += ["probably_yours"] if r.probably_yours else []
+        marks += ["not_you"] if r.look_alike else []
+        alike = r.look_alike
         return {
             "address": r.address,
             "status": "configured" if r.configured else "not_counted",
-            "marks": ["user_email"] if r.user_email_in else [],
+            "marks": sorted(marks),
             "user_email_repositories": r.user_email_in,
             "commits": r.commits,
             "already_counted": r.already_counted,
@@ -201,11 +245,14 @@ def listing_data(found: Listing) -> dict[str, object]:
             "merges": r.merges,
             "names": [{"name": name, "count": n} for name, n in r.names],
             "mailmap": [{"address": a, "repository": repo} for a, repo in r.mailmap],
-            "repositories": [
-                {"name": repo.name, "path": str(repo.path), "count": n}
-                for repo, n in r.repositories
+            "repositories": where(r.repositories),
+            "evidence": [
+                {"rule": e.rule, "detail": e.detail, "yours": e.yours,
+                 "repositories": where(e.repositories)}
+                for e in (r.evidence if r.probably_yours else ())
             ],
-        }
+            "not_you": {"name": alike.name, "like": alike.like} if alike else None,
+        }  # fmt: skip
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -219,6 +266,7 @@ def listing_data(found: Listing) -> dict[str, object]:
         "user_email": [{"address": a, "repositories": n} for a, n in found.user_email],
         "repositories_read": found.repos_read,
         "not_scanned": [{"path": str(s.path), "reason": s.reason} for s in found.not_scanned],
+        "your_names_left_out": found.your_names_left_out,
     }
 
 
@@ -255,23 +303,53 @@ def _first_line(r: Row) -> str:
     return line
 
 
+def _in(found: tuple[tuple[Repo, int], ...]) -> str:
+    """'app 3, api 2 and 4 more': at most SHOWN_REPOSITORIES named, as in a row."""
+    shown = ", ".join(f"{repo.name} {n:,}" for repo, n in found[:SHOWN_REPOSITORIES])
+    more = len(found) - SHOWN_REPOSITORIES
+    return shown + (f" and {more:,} more" if more > 0 else "")
+
+
+def _reason(e: Evidence) -> str:
+    """One line of evidence, after 'probably yours: '. USER_EMAIL has its own line (the mark)."""
+    if e.rule == MAILMAP:
+        reason = f".mailmap ties it to {e.yours}"
+    elif e.rule == NOREPLY_LOGIN and e.detail:
+        reason = f"the same login, {e.detail}, as {e.yours}"
+    elif e.rule == NOREPLY_LOGIN:  # a renamed account: only its number is the same
+        reason = f"the same account number as {e.yours}"
+    elif e.rule == SQUASH:
+        merges = _count(sum(n for _, n in e.repositories), "GitHub squash merge")
+        reason = f"it authored {merges} of your commits"
+    elif e.rule == NAME:
+        reason = f'written as "{e.detail}", as {e.yours} is'
+    else:
+        return ""
+    return reason + (f" (in {_in(e.repositories)})" if e.repositories else "")
+
+
 def _row_lines(r: Row) -> list[str]:
     lines = [_first_line(r)]
     if r.user_email_in:
         where = _count(r.user_email_in, "repository", "repositories")
         lines.append(f"    your git's user.email, in {where}")
+    if r.probably_yours:
+        lines += [f"    probably yours: {_reason(e)}" for e in r.evidence if _reason(e)]
+    if r.look_alike:
+        lines.append(
+            f'    not you: only its name, "{r.look_alike.name}", is like yours '
+            f'("{r.look_alike.like}"); never suggested'
+        )
     lines.append("    names: " + ", ".join(f"{name} ({n:,})" for name, n in r.names))
     if r.mailmap:
         lines.append("    .mailmap: " + ", ".join(f"{a} in {repo}" for a, repo in r.mailmap))
-    shown = ", ".join(f"{repo.name} {n:,}" for repo, n in r.repositories[:SHOWN_REPOSITORIES])
-    more = len(r.repositories) - SHOWN_REPOSITORIES
-    lines.append(f"    in {shown}" + (f" and {more:,} more" if more > 0 else ""))
+    lines.append(f"    in {_in(r.repositories)}")
     return lines
 
 
 def render_listing(found: Listing, config_path: Path) -> str:
-    """The plain-text listing: the period, then Configured, Not counted and Not scanned, always
-    there (an empty one says "none"), then the next step, naming `config_path`."""
+    """The plain-text listing: the period, then Configured, Probably yours, Not counted and Not
+    scanned, always there (an empty one says "none"), then the next step, naming `config_path`."""
     out = [
         f"Period: {found.window.describe()} ({COUNTING_RULE}) · "
         f"{_count(found.repos_read, 'repository', 'repositories')} read"
@@ -280,9 +358,12 @@ def render_listing(found: Listing, config_path: Path) -> str:
     configured = [line for r in found.rows if r.configured for line in _row_lines(r)]
     unused = [a for a in found.configured if a not in listed]  # a typo shows here
     configured += [f"- {address}: no commits in this period" for address in unused]
-    others = [r for r in found.rows if not r.configured]
+    probably = [r for r in found.rows if r.probably_yours]
+    others = [r for r in found.rows if not r.configured and not r.probably_yours]
     out += ["", f"Configured ({sum(r.configured for r in found.rows) + len(unused)})"]
     out += configured or ["- none"]
+    out += ["", f"Probably yours ({len(probably)})"]
+    out += [line for r in probably for line in _row_lines(r)] or ["- none"]
     out += ["", f"Not counted ({len(others)})"]
     out += [line for r in others for line in _row_lines(r)] or ["- none"]
     out += ["", f"Not scanned ({len(found.not_scanned)})"]
@@ -296,6 +377,13 @@ def render_listing(found: Listing, config_path: Path) -> str:
             )
     if not found.rows:
         out.append("No commits in this period.")
+    if probably:
+        out.append("Probably yours is a suggestion: none of it is counted until you add it.")
+    if found.your_names_left_out:
+        out.append(
+            f"Not you was looked for among your {YOUR_NAMES_COMPARED} most used names only: "
+            f"{found.your_names_left_out:,} more were left out."
+        )
     if found.configured:
         out.append(
             f"To count another address of yours, add it to identity.emails in {config_path}."

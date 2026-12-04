@@ -148,8 +148,11 @@ def test_gits_user_email_marks_its_row_and_is_never_counted(app_repo, code):
     app_repo.git("config", "user.email", ME.email)
     found = by_address(listing(*code, *PERIOD_ARGS))
     mine, theirs = found[ME.email], found[COLLEAGUE.email]
-    assert mine["marks"] == ["user_email"]
+    assert mine["marks"] == ["probably_yours", "user_email"]  # a suggestion, never counted
     assert (mine["status"], mine["already_counted"]) == ("not_counted", 0)
+    assert mine["evidence"] == [
+        {"rule": "user_email", "detail": "", "yours": "", "repositories": []}
+    ]
     assert theirs["marks"] == []
 
 

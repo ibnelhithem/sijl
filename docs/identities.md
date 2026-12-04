@@ -3,7 +3,9 @@
 A command that lists every author address in your repositories, with how many commits each one
 has in the period, and what adding it to `identity.emails` would add to your report. It counts
 the way `sijl report` counts, so the number it promises is the number the report grows by. It
-works before you have configured any address: that is the moment you need it most.
+suggests the addresses that are probably yours, each with its evidence, and says which ones only
+have a name like yours. It works before you have configured any address: that is the moment you
+need it most.
 
 ## Who it's for
 
@@ -44,7 +46,8 @@ sijl identities --last 6m --json                # the same data, as JSON
   "not counted".
 
 For example, Alex has `alex@example.test` configured, and their repositories `app` and `api`
-also hold commits from an old laptop and from a colleague:
+also hold commits from an old laptop, GitHub squash merges of Alex's pull requests, a colleague
+and someone with a name like Alex's:
 
 ```text
 Period: 5 May 2026 to 4 November 2026 — the last 6 months (inclusive; by author date, in each commit's own timezone) · 2 repositories read
@@ -55,18 +58,31 @@ Configured (1)
     names: Alex Doe (45), alex (5)
     in app 50
 
+Probably yours (2)
+- alex@old-laptop.example.test: 42 commits, adding it adds 12 (30 already counted through .mailmap)
+    probably yours: .mailmap ties it to alex@example.test (in app 30)
+    probably yours: written as "Alex Doe", as alex@example.test is (in app 30, api 12)
+    names: Alex Doe (42)
+    .mailmap: alex@example.test in app
+    in app 30, api 12
+- 40400001+alexdoe@users.noreply.github.com: 6 commits, adding it adds 6
+    probably yours: it authored 6 GitHub squash merges of your commits (in app 6)
+    names: alexdoe (6)
+    in app 6
+
 Not counted (2)
 - sam@example.test: 61 commits, adding it adds 61
     names: Sam Lee (61)
     in api 61
-- alex@old-laptop.example.test: 42 commits, adding it adds 12 (30 already counted through .mailmap)
-    names: Alex Doe (42)
-    .mailmap: alex@example.test in app
-    in app 30, api 12
+- alex.dow@example.test: 9 commits, adding it adds 9
+    not you: only its name, "Alex Dow", is like yours ("Alex Doe"); never suggested
+    names: Alex Dow (9)
+    in api 9
 
 Not scanned (0)
 - none
 
+Probably yours is a suggestion: none of it is counted until you add it.
 To count another address of yours, add it to identity.emails in ~/.config/sijl/config.toml.
 ```
 
@@ -77,11 +93,14 @@ The listing has these parts, always in this order and always present (an empty p
    read.
 2. **Configured** — the addresses in `identity.emails`: their commits are counted now. One
    with no commits in the period says so (`no commits in this period`), so a typo shows.
-3. **Not counted** — every other author address. This is everyone: Sijl does not guess which
-   ones are yours, so your colleagues are listed too. Add only your own addresses.
-4. **Not scanned** — every repository that could not be read, with the reason, as in
+3. **Probably yours** — the addresses with evidence that they are yours (see
+   [Probably yours, and not you](#probably-yours-and-not-you)). A suggestion: none of them is
+   counted until you add it.
+4. **Not counted** — every other author address. This is everyone else: your colleagues are
+   listed too. Add only your own addresses.
+5. **Not scanned** — every repository that could not be read, with the reason, as in
    `sijl repos`. A repository missing here can hide an address.
-5. **The next step** — where to add an address. With nothing configured yet it says so: none
+6. **The next step** — where to add an address. With nothing configured yet it says so: none
    of the commits is counted until you add yours.
 
 Inside a part, the row marked as your git's `user.email` comes first, then the rows with the
@@ -113,6 +132,9 @@ most commits, then by address, so two runs over the same history print the same 
 - **`(no address)`** — commits whose author address is empty (git accepts `<>`). They are
   listed so the rows still add up, but `identity.emails` cannot hold an empty address, so the
   row says `cannot be added to identity.emails`.
+- **`probably yours: …`** — one line per piece of evidence that the address is yours (below).
+- **`not you: …`** — the address has nothing linking it to you but a name like yours. It is
+  never suggested.
 - **`names:`** — every name written with the address, with its count. Names are shown, never
   used to match: someone else can have your name.
 - **`.mailmap:`** — the address a repository's `.mailmap` turns this one into, for each
@@ -120,19 +142,75 @@ most commits, then by address, so two runs over the same history print the same 
 - **`in …`** — the repositories where the address appears, most first. The text names three and
   says how many more; `--json` lists them all.
 
+### Probably yours, and not you
+
+Every suggestion starts from **your addresses**: the configured ones and your git's `user.email`.
+It goes one step only: an address suggested is never used to suggest another, so one wrong
+suggestion cannot pull in a colleague's other addresses. With no address of yours, nothing is
+suggested. An address is probably yours when:
+
+| Evidence line | When |
+|---|---|
+| `your git's user.email, in N repositories` | git commits with it here, and it is not configured yet |
+| `.mailmap ties it to …` | a repository's `.mailmap` turns it into one of your addresses, or one of yours into it |
+| `the same login, alexdoe, as …` | it is a GitHub or GitLab noreply address of the same account as a noreply address of yours, on the same host |
+| `the same account number as …` | the same, for an account renamed since: only the number in the two addresses is the same |
+| `it authored N GitHub squash merges of your commits` | GitHub's "Squash and merge" wrote it as the author of N squash merges in the period, of your commits only |
+| `written as "Alex Doe", as … is` | it is written with a name one of your addresses is written with |
+
+- **Your login** comes only from a noreply address of yours. Sijl asks no server, and a remote
+  URL's owner (`github.com/acme/app`) can be an organisation or a colleague, so it is never used.
+  When both addresses carry the account's number (`40400001+alexdoe@…`), the number decides: a
+  renamed account keeps it, and a login someone gave up and someone else took gets a new one.
+  GitHub's older addresses have no number (`alexdoe@users.noreply.github.com`): then the login
+  decides, and a login someone else took later looks the same.
+- **A squash merge** is paired with commits on no default branch, written before it, in the
+  repository folders holding it, with two of the signals the report uses to link a squash to its
+  branch: a subject its message names, or a branch tip with the squash's tree. When its message
+  lists the pull request's commits (`* …`, GitHub's default), every one of them must pair with a
+  commit of yours, or the title must pair with a commit of yours whose own message lists exactly
+  those lines (a one-commit pull request: GitHub copies the commit's message). When it lists
+  none, its title must pair, or its tree must pair with a branch tip whose whole branch below,
+  down to the default branch, is yours: a commit there that Sijl did not read (written before
+  the period's lookback, say) means the branch is not known to be yours.
+- **Anything someone else's is evidence against.** If a squash names a commit of someone
+  else's, in any repository folder, the address that authored it gets no squash evidence at
+  all, from that squash or any other: Sam's address squash-merged Sam's own pull requests, so
+  one pull request holding only your commits does not make it yours. Only squash merges in the
+  period are counted.
+- **A name** is compared ignoring case, accents and spacing (`ALEX  DÖE` is `Alex Doe`), and only
+  a name of two words or more counts: `alex` alone names half an office.
+- **Not you:** an address with no evidence whose name is at most two letters away from one of
+  yours (`Alex Dow` and `Alex Doe`). It is only a name, so it is never suggested; if it really is
+  yours (a typo on another computer), you can still add it yourself. Names are compared with
+  your 10 most used names only, so a history that writes thousands of names with your address
+  cannot slow the listing down; when you have more, the listing ends with `Not you was looked for
+  among your 10 most used names only: N more were left out.` A "name" longer than 100 characters
+  is never compared: no name is that long.
+
+A suggestion is only a line of text: the report counts an address only once it is in
+`identity.emails`, and a name never makes a commit count.
+
 ### JSON
 
 `--json` prints one object with `schema_version` (1), `period` (`start`, `end`,
 `description`), `configured` (the configured addresses), `rows`, `user_email` (each address git
-commits with and in how many repositories), `repositories_read` and `not_scanned` (`path`,
-`reason`). Each row has `address`, `status` (`configured` or `not_counted`), `marks`
-(`user_email` when marked), `user_email_repositories`, the counts `commits`,
-`already_counted`, `would_add`, `adds_through_mailmap`, `not_pushed` and `merges`, and the lists
-`names` (`name`, `count`), `mailmap` (`address`, `repository`) and `repositories` (`name`,
-`path`, `count`). The counts in `names` and `repositories` include merges and commits not pushed
-yet: they say where the address is used. Rows come in the text's order. A new field keeps
-`schema_version` at 1; a renamed, removed or re-meant field raises it, and the changelog says
-so.
+commits with and in how many repositories), `repositories_read`, `not_scanned` (`path`,
+`reason`) and `your_names_left_out` (your names no look-alike was looked for against; 0 almost
+always). Each row has `address`, `status` (`configured` or `not_counted`; a suggestion does
+not change it), `marks` (`not_you`, `probably_yours`, `user_email`, sorted),
+`user_email_repositories`, the counts `commits`, `already_counted`, `would_add`,
+`adds_through_mailmap`, `not_pushed` and `merges`, the lists `names` (`name`, `count`), `mailmap`
+(`address`, `repository`) and `repositories` (`name`, `path`, `count`), `evidence` (each with
+`rule`: `user_email`, `mailmap`, `noreply_login`, `squash` or `name`; `detail`: the name, the
+login, or `""` (`mailmap`, `squash`, `user_email`, and a renamed account's `noreply_login`);
+`yours`: the address of yours it ties to, `""` for `user_email` and `squash`; `repositories`,
+where `count` is commits, or squash merges for `squash`, and `[]` for `user_email` and
+`noreply_login`; listed only for a row marked `probably_yours`), and `not_you` (`name`, `like`,
+or `null`). The counts in `names` and `repositories` include merges and commits not pushed yet:
+they say where the address is used. Rows come in the text's order. A new field, or a new value
+in `marks` or `rule`, keeps `schema_version` at 1, so read `marks` as a set and skip a value you
+do not know; a renamed, removed or re-meant field raises it, and the changelog says so.
 
 ## Exit codes
 
@@ -153,6 +231,17 @@ so.
   one their branch commits were written with. That is the double-count protection working, not
   lost work.
 - **Authors only, like the report.** Committers and `Co-authored-by` people are not listed.
+- **What a suggestion can miss or get wrong.** It errs towards suggesting nothing. A squash
+  merge is paired only with commits in the repository folders that hold it: a branch you pushed
+  from a clone that has not fetched the squash yet is not seen. A pull request of yours stacked
+  on a colleague's branch, or forked from the default branch before the period's lookback, is no
+  evidence; neither is an address that ever squash-merged a colleague's commit, nor one whose
+  squash names a subject a colleague also used. Wrongly suggested: someone with exactly your
+  name; a colleague whose pull request holds only your commits and who squash-merged nothing
+  else here; a colleague's pull request whose message lists no commits and whose title is the
+  very subject of an unmerged commit of yours, or whose change is exactly one of yours (the same
+  lockfile update made twice from the same start) while their own commit is gone from your
+  clone. Read the evidence before you add an address.
 - **Each "adding it adds" is for that address alone.** Two rows can include the same commits
   (an address and the one a `.mailmap` maps onto it), so adding both grows the report by less
   than the two numbers added together.
