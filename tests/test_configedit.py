@@ -226,3 +226,46 @@ def test_the_diff_of_a_new_file_says_it_is_new(tmp_path):
     lines = diff(plan(path, [ALEX], []))
     assert lines[:2] == ["--- (no file yet)", f"+++ {path}"]
     assert lines[-1] == f'+emails = ["{ALEX}"]'
+
+
+def test_an_address_that_is_not_text_is_refused_before_anything_is_written(tmp_path):
+    """A byte that is not UTF-8 on the command line reaches Python as a lone surrogate: it can
+    be shown, but never written as UTF-8."""
+    with pytest.raises(EditRefused, match="UTF-8"):
+        plan(
+            config(tmp_path, f'[identity]\nemails = ["{ALEX}"]\n'), ["alex\udcff@example.test"], []
+        )
+
+
+def test_characters_that_hide_what_text_is_are_written_escaped(tmp_path):
+    """A right-to-left override or a C1 control would turn a `cat` of the file into a lie."""
+    odd = "evil\x9b2J‮@example.test"
+    after = added(config(tmp_path, f'[identity]\nemails = ["{ALEX}"]\n'), odd)
+    assert emails(after) == [ALEX, odd]
+    assert "\x9b" not in after and "‮" not in after
+
+
+def test_a_line_separator_inside_a_comment_does_not_cut_the_comment(tmp_path):
+    """TOML allows U+2028 in a comment; only a newline ends a line."""
+    before = f"[identity] # who I am{chr(0x2028)}still the same comment\n[scan]\nmax_depth = 3\n"
+    after = added(config(tmp_path, before), ALEX)
+    assert after == before.replace("comment\n", f'comment\nemails = ["{ALEX}"]\n')
+    lines = diff(plan(config(tmp_path, before), [LAPTOP], []))
+    assert lines[-4:] == [
+        f" [identity] # who I am{chr(0x2028)}still the same comment",  # one line, as it is
+        f'+emails = ["{LAPTOP}"]',
+        " [scan]",
+        " max_depth = 3",
+    ]
+
+
+@pytest.mark.parametrize("kind", ["folder", "fifo"])
+def test_a_config_path_that_is_not_a_regular_file_is_refused(tmp_path, kind):
+    path = tmp_path / "sijl" / "config.toml"
+    path.parent.mkdir()
+    if kind == "folder":
+        path.mkdir()
+    else:
+        os.mkfifo(path)  # reading it would wait for a writer forever
+    with pytest.raises(EditRefused, match="not a regular file"):
+        plan(path, [ALEX], [])

@@ -887,8 +887,8 @@ def _plan_add(addresses: list[str], found: Listing, loaded: Loaded, scanned: lis
 def _added_line(address: str, row: Row | None) -> str:
     """One address `--add` adds: what the report gains, and a warning when nothing links it to
     you (a colleague's address added by mistake would count their work as yours)."""
-    if row is None:
-        return f"+ {address}: no commits in this period"
+    if row is None:  # judged on the period only: it may be a look-alike's, older
+        return f"+ {address}: no commits in this period, so Sijl cannot tell whether it is yours"
     plural = "" if row.would_add == 1 else "s"
     line = f"+ {address}: adds {row.would_add} commit{plural} to the report"
     if not (row.probably_yours or row.configured or row.user_email_in):

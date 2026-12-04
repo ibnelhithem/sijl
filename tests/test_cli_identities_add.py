@@ -148,3 +148,31 @@ def test_a_hostile_address_is_shown_escaped(code, at_a_terminal):
     result = identities(*code, "--add", "evil\x1b[2J@example.test", answer="n\n")
     assert result.exit_code == 0, result.output
     assert "\x1b" not in result.stderr and "evil\\x1b[2J@example.test" in result.stderr
+
+
+def test_an_address_with_no_commits_in_the_period_is_not_judged(code, at_a_terminal):
+    """Sijl looked only at the period: an address with no commit in it may be a look-alike's,
+    so the line says it cannot tell, rather than saying nothing."""
+    config_file(f'[identity]\nemails = ["{ME.email}"]\n')
+    result = identities(*code, "--add", "alex.doee@mail.test")
+    assert result.exit_code == 0, result.output
+    assert (
+        "+ alex.doee@mail.test: no commits in this period, so Sijl cannot tell whether it is "
+        "yours" in result.stderr
+    )
+
+
+def test_a_config_file_inside_a_repository_that_could_not_be_read_is_refused(
+    code, at_a_terminal, tmp_path
+):
+    """A repository found but not read (a missing object) is still a repository Sijl never
+    writes into."""
+    broken = RepoBuilder(tmp_path / "code" / "broken")
+    sha = broken.commit("feat: mine", at="2026-05-04T10:00:00+02:00")
+    (broken.path / ".git" / "objects" / sha[:2] / sha[2:]).unlink()
+    inside = broken.path / "sijl.toml"
+    inside.write_text(f'[identity]\nemails = ["{ME.email}"]\n')
+    result = identities(*code, "--config", str(inside), "--add", LAPTOP.email, answer="y\n")
+    assert result.exit_code == 2, result.output
+    assert "inside the scanned repository broken" in result.stderr
+    assert emails(inside) == [ME.email]

@@ -26,13 +26,14 @@ import re
 import secrets
 import stat
 import tomllib
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from itertools import accumulate
 from pathlib import Path
 
-from sijl.outfile import Place
+from sijl.outfile import Identity, Place, open_folder
+from sijl.text import hides
 
 # Matched on a line without its indent (`_indent()`): a pattern that began with `[ \t]*` would
 # restart at every blank of a long run (tests/test_regex_budget.py).
@@ -63,8 +64,17 @@ def plan(path: Path, addresses: Sequence[str], scanned: Sequence[Place]) -> Edit
     given = [a.strip() for a in addresses]
     if not all(given):
         raise EditRefused("an empty address cannot be added to identity.emails")
-    _refuse_inside(path, scanned)
-    old = _read(path)
+    for address in given:  # a byte that is not UTF-8 on the command line: a lone surrogate
+        try:
+            address.encode("utf-8")
+        except UnicodeEncodeError:
+            raise EditRefused(
+                f"{address} holds a byte that is not UTF-8 text, so it cannot be written to the "
+                "config file"
+            ) from None
+    folder = Path(os.path.realpath(path.parent))
+    _refuse_inside(path, [i for f in (folder, *folder.parents) if (i := _identity(f))], scanned)
+    old = _read(lambda: os.open(path, _READ), path)
     try:
         data = tomllib.loads(old or "")
     except tomllib.TOMLDecodeError as exc:
@@ -98,29 +108,36 @@ def plan(path: Path, addresses: Sequence[str], scanned: Sequence[Place]) -> Edit
 def diff(edit: Edit) -> list[str]:
     """The change as a unified diff, one line per item, the file named on both sides."""
     before = "(no file yet)" if edit.old is None else str(edit.path)
-    old = (edit.old or "").splitlines()
     return list(
-        difflib.unified_diff(old, edit.new.splitlines(), before, str(edit.path), n=2, lineterm="")
+        difflib.unified_diff(
+            _shown(edit.old or ""), _shown(edit.new), before, str(edit.path), n=2, lineterm=""
+        )
     )
 
 
 def write(edit: Edit, scanned: Sequence[Place]) -> None:
-    """Replace the file with `edit.new`, deciding again where it is: a new file beside it, moved
-    over the name — never through a link, and never when the file changed since `plan()`."""
-    _refuse_inside(edit.path, scanned)
-    if _read(edit.path) != edit.old:
-        raise EditRefused(f"{edit.path} changed since Sijl read it; nothing was changed")
+    """Replace the file with `edit.new`, deciding again on the folder it goes into: opened from
+    `/` down without following a link (`outfile.open_folder()`), compared with the scanned
+    repositories by identity, the file read again through it, and a new file moved over the
+    name there — never through a link, and never when the file changed since `plan()`."""
     if edit.old is None:
         edit.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    folder = os.open(edit.path.parent, os.O_RDONLY | os.O_DIRECTORY)
     try:
+        folder, opened = open_folder(Path(os.path.realpath(edit.path.parent)))
+    except OSError as exc:
+        if exc.errno != errno.ELOOP:
+            raise
+        raise EditRefused(
+            f"a folder on the way to {edit.path} became a symbolic link; nothing was changed"
+        ) from None
+    try:
+        _refuse_inside(edit.path, opened, scanned)
         name = edit.path.name
-        mode = 0o600
+        if _read(lambda: os.open(name, _READ, dir_fd=folder), edit.path) != edit.old:
+            raise EditRefused(f"{edit.path} changed since Sijl read it; nothing was changed")
+        mode = 0o600  # a new file holds your addresses: yours alone
         with suppress(FileNotFoundError):
-            found = os.lstat(name, dir_fd=folder)
-            if stat.S_ISLNK(found.st_mode):
-                raise EditRefused(_link(edit.path))
-            mode = stat.S_IMODE(found.st_mode)
+            mode = stat.S_IMODE(os.lstat(name, dir_fd=folder).st_mode)
         temporary = f".{name}.sijl-{secrets.token_hex(6)}"
         out = os.open(
             temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=folder
@@ -140,16 +157,24 @@ def write(edit: Edit, scanned: Sequence[Place]) -> None:
         os.close(folder)
 
 
-def _read(path: Path) -> str | None:
-    """The file's text, its line ends as they are; None when there is no file yet."""
+# Opening the config file: never through a link, and never waiting (a FIFO in its place).
+_READ = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+
+
+def _read(opening: Callable[[], int], path: Path) -> str | None:
+    """The file `opening()` opens, as text with its line ends as they are; None when there is no
+    file yet. A link, anything but a regular file, and bytes that are not UTF-8 are refused."""
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        fd = opening()
     except FileNotFoundError:
         return None
     except OSError as exc:
         if exc.errno == errno.ELOOP:
             raise EditRefused(_link(path)) from None
         raise
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise EditRefused(f"{path} is not a regular file; nothing was changed")
     with os.fdopen(fd, "rb") as file:
         raw = file.read()
     try:
@@ -165,23 +190,26 @@ def _link(path: Path) -> str:
     )
 
 
-def _refuse_inside(path: Path, scanned: Sequence[Place]) -> None:
-    """Refuse a file whose folder, or a folder above it, is a scanned repository's work tree or
-    git's own files: compared by identity, never by spelling (outfile.py)."""
+def _identity(folder: Path) -> Identity | None:
+    try:
+        found = os.stat(folder)
+    except OSError:
+        return None  # a folder not made yet
+    return (found.st_dev, found.st_ino)
+
+
+def _refuse_inside(path: Path, folders: Iterable[Identity], scanned: Sequence[Place]) -> None:
+    """Refuse when one of `folders` (the file's folder and those above it) is a scanned
+    repository's work tree or git's own files: compared by identity, never by spelling, as
+    outfile.py compares them."""
     places = {i: place for place in scanned for i in place.tree_ids | place.git_ids}
-    folder = Path(os.path.realpath(path)).parent
-    for each in (folder, *folder.parents):
-        try:
-            found = os.stat(each)
-        except OSError:
-            continue  # a folder not made yet
-        place = places.get((found.st_dev, found.st_ino))
-        if place is not None:
-            raise EditRefused(
-                f"{path} is inside the scanned repository {place.name}, and Sijl never writes "
-                "into a repository it reads; nothing was changed. Add the address by hand, or "
-                "keep the config file elsewhere (--config)"
-            )
+    place = next((places[i] for i in folders if i in places), None)
+    if place is not None:
+        raise EditRefused(
+            f"{path} is inside the scanned repository {place.name}, and Sijl never writes into "
+            "a repository it reads; nothing was changed. Add the address by hand, or keep the "
+            "config file elsewhere (--config)"
+        )
 
 
 def _parsed(text: str) -> dict[str, object] | None:
@@ -192,13 +220,15 @@ def _parsed(text: str) -> dict[str, object] | None:
 
 
 def _quoted(address: str) -> str:
-    """`address` as a TOML basic string: `"` and `\\` escaped, control characters as \\uXXXX."""
+    """`address` as a TOML basic string: `"` and `\\` escaped, and as `\\uXXXX` every control
+    character and every character `printable()` would show escaped (a right-to-left override
+    would make a `cat` of the file lie)."""
 
     def one(char: str) -> str:
         if char in '"\\':
             return "\\" + char
-        if ord(char) < 0x20 or ord(char) == 0x7F:
-            return f"\\u{ord(char):04X}"
+        if ord(char) < 0x20 or ord(char) == 0x7F or hides(char):
+            return f"\\u{ord(char):04X}" if ord(char) <= 0xFFFF else f"\\U{ord(char):08X}"
         return char
 
     return '"' + "".join(one(c) for c in address) + '"'
@@ -208,7 +238,7 @@ def _edited(text: str, quoted: list[str]) -> str | None:
     """`text` with the `quoted` addresses added where a person would add them, or None when the
     list could not be read (`plan()` proves the result either way)."""
     nl = "\r\n" if "\r\n" in text else "\n"
-    lines = text.splitlines(keepends=True)
+    lines = _lines(text)
     starts = list(accumulate((len(line) for line in lines), initial=0))
     bare = [line[len(_indent(line)) :].rstrip(" \t\r\n") for line in lines]
     table = next((n for n, line in enumerate(bare) if _TABLE.fullmatch(line)), None)
@@ -244,6 +274,18 @@ def _edited(text: str, quoted: list[str]) -> str | None:
     )
     comma = "" if trailing else ","
     return f"{text[: last + 1]}{comma}{text[last + 1 : line_end]}{added}{text[line_end:]}"
+
+
+def _lines(text: str) -> list[str]:
+    """`text` cut after each newline, and only there: `str.splitlines()` would also cut at
+    U+2028 and the like, which TOML allows inside a comment."""
+    parts = text.split("\n")
+    return [part + "\n" for part in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
+
+
+def _shown(text: str) -> list[str]:
+    """`text`'s lines as the diff shows them: without their line ends."""
+    return [line.rstrip("\r\n") for line in _lines(text)]
 
 
 def _indent(line: str) -> str:

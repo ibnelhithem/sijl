@@ -173,7 +173,7 @@ class Listing:
     repos_read: int
     not_scanned: tuple[Skipped, ...]
     your_names_left_out: int = 0  # suggest.py: your names no look-alike was sought against
-    repos: tuple[Repo, ...] = ()  # the repositories read: `--add` never writes into one
+    repos: tuple[Repo, ...] = ()  # every repository found, read or not: `--add` writes in none
 
 
 def _reading_order(row: Row) -> tuple[bool, bool, bool, int, str]:
@@ -215,7 +215,6 @@ def listing(
         repos_read=len(collection.repos),
         not_scanned=tuple(not_scanned),
         your_names_left_out=hints.names_left_out,
-        repos=tuple(rc.repo for rc in collection.repos),
     )
 
 
