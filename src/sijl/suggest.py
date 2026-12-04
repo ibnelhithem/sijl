@@ -17,9 +17,11 @@ suggest another, so one wrong suggestion cannot pull in a colleague's other addr
   of yours, on the same host: the same account number when both have one, else the same login.
   The login comes from nowhere else (D4): a remote URL's owner can be an organisation or a
   colleague, and Sijl asks no server;
-- `squash`: the address authored GitHub squash merges of your commits only (D6): paired by tree
-  with a branch tip whose whole branch is yours, or by subject with a commit for every commit
-  its message lists, in the clones holding the squash, with the signals `squash.py` uses;
+- `squash`: the address authored GitHub squash merges, in the period, of your commits only (D6):
+  every commit its message lists pairs by subject with a commit of yours, or, when it lists
+  none, its tree pairs with a branch tip whose whole branch is yours, or its title with a
+  subject, in the clones holding the squash, with the signals `squash.py` uses; and nothing it
+  names is someone else's, in any clone, in any squash the address authored;
 - `name`: the address is written with a name that one of your addresses is written with,
   compared as the redactor compares names (`redact.name_key()`), and of two words at least: a
   one-word name such as "alex" names half an office.
@@ -197,79 +199,102 @@ def within_two_letters(a: str, b: str) -> bool:
 
 class _Branches:
     """One clone's commits on no mainline (`Reach` below MAINLINE, the lookback's too), grouped
-    the two ways a squash names them. Per subject and per tip's tree, two instants: the earliest
-    commit, and the earliest that is not yours (for a tip: whose branch is not all yours). A
-    squash then asks "paired before it?" and "paired with someone else's before it?" in a
-    look-up each, however many commits share a subject."""
+    the ways a squash names them, each with the earliest instant it was written: by subject;
+    by subject with its own `* ` items (a one-commit pull request copies them); and by a tip's
+    tree, whose whole branch is yours, or holds someone else's commit. A squash then asks
+    "paired before it?" and "paired with someone else's before it?" in a look-up each, however
+    many commits share a subject."""
 
     def __init__(self) -> None:
         self.subject: dict[str, datetime] = {}
         self.subject_not_yours: dict[str, datetime] = {}
+        self.message: dict[tuple[str, frozenset[str]], datetime] = {}
         self.tree: dict[str, datetime] = {}
         self.tree_not_yours: dict[str, datetime] = {}
 
 
-def _earliest(table: dict[str, datetime], key: str, when: datetime) -> None:
+def _earliest(table: dict, key: object, when: datetime) -> None:
     if key not in table or when < table[key]:
         table[key] = when
 
 
-def _before(tables: Iterable[dict[str, datetime]], key: str, when: datetime) -> bool:
+def _before(tables: Iterable[dict], key: object, when: datetime) -> bool:
     return any(key in table and table[key] <= when for table in tables)
+
+
+def _items(commit: RawCommit, title: str) -> frozenset[str]:
+    """The `* ` items a message lists beside its title (`squash.message_names()`)."""
+    return frozenset(message_names(commit, title).keys() - {normalise_subject(title)})
 
 
 def _branch_is_yours(
     tips: Iterable[str],
     branch: Mapping[str, RawCommit],
     through: Mapping[str, tuple[str, ...]],
+    mainline: frozenset[str],
     yours: frozenset[str],
-) -> dict[str, bool]:
-    """SHA → that commit and every commit below it on no mainline are yours, walked through
-    merges (a sync merge inside a branch) as `squash.py` walks below a tree-linked tip. Each
-    commit is walked once for every tip, without recursion: a branch can be any length."""
-    clean: dict[str, bool] = {}
+) -> dict[str, bool | None]:
+    """SHA → that commit and every commit below it down to the mainline are yours (True), one
+    is someone else's (False), or one was never read (None: not known, so neither). Walked
+    through merges (a sync merge inside a branch) as `squash.py` walks below a tree-linked tip;
+    a branch ends only at a commit read on a mainline. Each commit is walked once for every tip,
+    without recursion: a branch can be any length."""
+    known: dict[str, bool | None] = {}
     for tip in tips:
         stack, started = [(tip, False)], set()
         while stack:
             sha, below_done = stack.pop()
-            if sha in clean:
+            if sha in known:
                 continue
-            commit, parents = branch.get(sha), through.get(sha, ())
+            commit = branch.get(sha)
+            if commit is None and sha in mainline:
+                known[sha] = True  # the branch ends here
+                continue
             if commit is None and sha not in through:
-                clean[sha] = True  # on a mainline, or not read: the branch ends here
+                known[sha] = None  # never read: older than the lookback, a copy, a shallow end
                 continue
-            if commit is not None:
-                parents = commit.parents
+            parents = commit.parents if commit is not None else through[sha]
             if below_done:
-                own = commit is None or _is_yours(commit, yours)  # a merge: what it joins
-                clean[sha] = own and all(clean.get(p, True) for p in parents)
+                below = [known.get(p) for p in parents]
+                if (commit is not None and not _is_yours(commit, yours)) or False in below:
+                    known[sha] = False
+                else:
+                    known[sha] = None if None in below else True
             elif sha not in started:
                 started.add(sha)
                 stack.append((sha, True))
-                stack.extend((p, False) for p in parents if p not in clean)
-    return clean
+                stack.extend((p, False) for p in parents if p not in known)
+    return known
 
 
 def _squashed(collection: Collection, yours: frozenset[str]) -> dict[str, Counter[Repo]]:
-    """By address: the GitHub squash merges it authored of your commits only, each squash once,
-    in the first repository holding it (D6). A squash is paired, in the clones holding it, with
-    the commits on no mainline written no later than it:
+    """By address: the GitHub squash merges in the period it authored of your commits only,
+    each squash once, in the first repository holding it (D6). A squash is paired, in the clones
+    holding it, with the commits on no mainline written no later than it:
 
-    - by tree: a branch tip with the squash's tree, and below it the whole branch;
-    - by subject: its title, or each `* ` item its message lists (`squash.message_names()`).
+    - when its message lists `* ` items (GitHub lists the pull request's commits): every item,
+      by subject, or its title together with exactly these items (a one-commit pull request:
+      GitHub copies the commit's own message);
+    - when it lists none: a branch tip with its tree, whose whole branch below is yours, or its
+      title, by subject.
 
-    It is evidence when nothing it pairs with is someone else's, and a tip pairs, or its title
-    does (a one-commit pull request: the commit's subject), or every listed item does. So a pull
-    request whose commits are gone (GitHub deleted the branch) is no evidence because one commit
-    of yours happens to share one listed subject. A title shared by chance is: a known gap, named
-    in the user docs."""
+    Anything it names that is someone else's, in any clone, is evidence against the address:
+    an address with one such squash gets no squash evidence at all. So a colleague's pull
+    request opened from your branch, whose own commit GitHub deleted with the branch, is no
+    evidence for the colleague's address. A title shared by chance with no items listed is:
+    a known gap, named in the user docs."""
     branches: list[_Branches] = []
     branch: dict[str, RawCommit] = {}
     through: dict[str, tuple[str, ...]] = {}
+    mainline: set[str] = set()
+    period: set[str] = set()
     tips: dict[str, list[tuple[int, RawCommit]]] = defaultdict(list)
     for index, rc in enumerate(collection.repos):
         held = _Branches()
         branches.append(held)
+        period.update(c.sha for c in rc.commits)
+        for line in rc.mainlines:
+            mainline.update((line.base, *(m.sha for m in line.merges)))
         for commit in (*rc.commits, *rc.local_only, *rc.lookback, *rc.merges):
             if commit.is_merge:
                 through[commit.sha] = commit.parents
@@ -277,9 +302,12 @@ def _squashed(collection: Collection, yours: frozenset[str]) -> dict[str, Counte
                 branch[commit.sha] = commit
                 name = normalise_subject(commit.subject)
                 _earliest(held.subject, name, commit.author_date)
+                _earliest(held.message, (name, _items(commit, commit.subject)), commit.author_date)
                 if not _is_yours(commit, yours):
                     _earliest(held.subject_not_yours, name, commit.author_date)
                 tips[commit.tree].append((index, commit))
+            else:
+                mainline.add(commit.sha)
     squashes: dict[str, tuple[RawCommit, str, list[int]]] = {}
     for index, rc in enumerate(collection.repos):
         for commit in rc.github_commits:
@@ -289,30 +317,39 @@ def _squashed(collection: Collection, yours: frozenset[str]) -> dict[str, Counte
             squashes.setdefault(commit.sha, (commit, request.title, []))[2].append(index)
     trees = {commit.tree for commit, _, _ in squashes.values()}
     paired_tips = [(i, c) for tree in sorted(trees) for i, c in tips.get(tree, ())]
-    clean = _branch_is_yours((c.sha for _, c in paired_tips), branch, through, yours)
+    whose = _branch_is_yours(
+        (c.sha for _, c in paired_tips), branch, through, frozenset(mainline - branch.keys()), yours
+    )
     for index, commit in paired_tips:
-        _earliest(branches[index].tree, commit.tree, commit.author_date)
-        if not clean[commit.sha]:
+        if whose[commit.sha] is True:
+            _earliest(branches[index].tree, commit.tree, commit.author_date)
+        elif whose[commit.sha] is False:
             _earliest(branches[index].tree_not_yours, commit.tree, commit.author_date)
 
     found: dict[str, Counter[Repo]] = defaultdict(Counter)
+    against: set[str] = set()
     for squash, title, clones in squashes.values():
         held = [branches[i] for i in clones]
         when = squash.author_date
-        names, headline = message_names(squash, title), normalise_subject(title)
-        items = names.keys() - {headline}
+        headline, items = normalise_subject(title), _items(squash, title)
+        if _before((b.tree_not_yours for b in branches), squash.tree, when) or any(
+            _before((b.subject_not_yours for b in branches), name, when)
+            for name in (headline, *items)
+        ):
+            against.add(_written(squash))
+            continue
         subjects = [b.subject for b in held]
-        theirs = _before((b.tree_not_yours for b in held), squash.tree, when) or any(
-            _before((b.subject_not_yours for b in held), name, when) for name in names
-        )
-        paired = (
-            _before((b.tree for b in held), squash.tree, when)
-            or _before(subjects, headline, when)
-            or bool(items and all(_before(subjects, name, when) for name in items))
-        )
-        if paired and not theirs:
+        if items:
+            paired = all(_before(subjects, name, when) for name in items) or _before(
+                (b.message for b in held), (headline, items), when
+            )
+        else:
+            paired = _before((b.tree for b in held), squash.tree, when) or _before(
+                subjects, headline, when
+            )
+        if paired and squash.sha in period:
             found[_written(squash)][collection.repos[clones[0]].repo] += 1
-    return found
+    return {address: n for address, n in found.items() if address not in against}
 
 
 def _in_repos(counts: Counter[Repo]) -> tuple[tuple[Repo, int], ...]:

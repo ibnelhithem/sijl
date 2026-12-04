@@ -136,6 +136,11 @@ def branch_commit(who: Who, subject: str, sha: str, *, at: str = "2026-05-04T10:
     return raw_commit(who=who, at=at, sha=sha, subject=subject, tree=tree)
 
 
+# Where the branches above start: a commit on the mainline (every branch commit's parent is "b").
+BASE = raw_commit(who=COLLEAGUE, sha="b" * 40, parents=(), subject="chore: start", tree="0" * 40)
+ON_MAIN = {BASE.sha: Reach.MAINLINE}
+
+
 def test_the_author_of_github_squash_merges_of_your_commits_is_suggested() -> None:
     """D6: paired by tree or by subject, in the same repository, as the report pairs them."""
     by_tree = branch_commit(ME, "feat: one", "1" * 40, tree="t" * 40)
@@ -144,9 +149,9 @@ def test_the_author_of_github_squash_merges_of_your_commits_is_suggested() -> No
         squash_of(ME_GITHUB, "Add one"),
         squash_of(ME_GITHUB, "Fix a typo", sha="6" * 40, tree="u" * 40),
     )
-    reach = {by_tree.sha: Reach.PUSHED, by_subject.sha: Reach.LOCAL}
-    history = collection(held("app", by_tree, by_subject, *squashes, github_commits=squashes,
-                              reach=reach))  # fmt: skip
+    reach = {by_tree.sha: Reach.PUSHED, by_subject.sha: Reach.LOCAL, **ON_MAIN}
+    history = collection(held("app", BASE, by_tree, by_subject, *squashes,
+                              github_commits=squashes, reach=reach))  # fmt: skip
     [squash] = suggest(history, MINE, {}).evidence[ME_GITHUB.email]
     assert (squash.rule, [(r.name, n) for r, n in squash.repositories]) == (SQUASH, [("app", 2)])
 
@@ -205,9 +210,94 @@ def test_below_a_tip_paired_by_tree_every_commit_on_the_branch_must_be_yours() -
     first = branch_commit(ME, "feat: login", "1" * 40)
     tip = raw_commit(who=ME, sha="2" * 40, parents=(first.sha,), tree="t" * 40, subject="fix lint")
     squash = squash_of(ME_GITHUB, "Login")
-    reach = {first.sha: Reach.PUSHED, tip.sha: Reach.PUSHED}
-    history = collection(held("app", first, tip, squash, github_commits=(squash,), reach=reach))
+    reach = {first.sha: Reach.PUSHED, tip.sha: Reach.PUSHED, **ON_MAIN}
+    history = collection(held("app", BASE, first, tip, squash, github_commits=(squash,),
+                              reach=reach))  # fmt: skip
     assert rules(suggest(history, MINE, {}), ME_GITHUB.email) == [SQUASH]
+
+
+def test_below_a_tip_a_commit_never_read_is_not_taken_for_yours() -> None:
+    """Sam's commit below your fix was written before the lookback (a rebase keeps the author
+    date), so it was never read: the branch is not known to be yours, and the tree pairs with
+    nothing. Not knowing is not evidence against an address either: its other squash counts."""
+    tip = raw_commit(who=ME, sha="2" * 40, parents=("9" * 40,), tree="t" * 40, subject="fix lint")
+    squash = squash_of(SAMS_GITHUB, "Login")
+    history = collection(held("app", tip, squash, github_commits=(squash,),
+                              reach={tip.sha: Reach.PUSHED}))  # fmt: skip
+    assert rules(suggest(history, MINE, {}), SAMS_GITHUB.email) == []
+
+    mine = branch_commit(ME, "Fix a typo", "3" * 40)
+    other = squash_of(ME_GITHUB, "Fix a typo", sha="6" * 40, tree="u" * 40)
+    unread = squash_of(ME_GITHUB, "Login")
+    history = collection(held("app", tip, mine, unread, other, github_commits=(unread, other),
+                              reach={tip.sha: Reach.PUSHED, mine.sha: Reach.PUSHED}))  # fmt: skip
+    [evidence] = suggest(history, MINE, {}).evidence[ME_GITHUB.email]
+    assert [(r.name, n) for r, n in evidence.repositories] == [("app", 1)]
+
+
+def test_a_title_of_yours_is_no_evidence_when_the_other_listed_commits_are_not_yours() -> None:
+    """Sam opened a pull request from your branch, so its title is your commit's subject, then
+    pushed a commit of Sam's own; GitHub deleted the branch, and Sam's commit is gone. The
+    title pairs, but the message lists a commit that pairs with nothing of yours."""
+    mine = branch_commit(ME, "feat: add parser", "1" * 40)
+    squash = squash_of(SAMS_GITHUB, "feat: add parser",
+                       items=("feat: add parser", "fix parser tests"))  # fmt: skip
+    history = collection(held("app", mine, squash, github_commits=(squash,),
+                              reach={mine.sha: Reach.PUSHED}))  # fmt: skip
+    assert rules(suggest(history, MINE, {}), SAMS_GITHUB.email) == []
+
+    tests = branch_commit(ME, "fix parser tests", "2" * 40)  # your two commits: your request
+    history = collection(held("app", mine, tests, squash, github_commits=(squash,),
+                              reach={mine.sha: Reach.PUSHED, tests.sha: Reach.PUSHED}))  # fmt: skip
+    assert rules(suggest(history, MINE, {}), SAMS_GITHUB.email) == [SQUASH]
+
+
+def test_a_tree_alone_is_no_evidence_when_the_message_lists_commits_not_here() -> None:
+    tip = branch_commit(ME, "fix lint", "2" * 40, tree="t" * 40)
+    squash = squash_of(SAMS_GITHUB, "Login", items=("feat: login", "fix lint"))
+    history = collection(held("app", BASE, tip, squash, github_commits=(squash,),
+                              reach={tip.sha: Reach.PUSHED, **ON_MAIN}))  # fmt: skip
+    assert rules(suggest(history, MINE, {}), SAMS_GITHUB.email) == []
+
+
+def test_an_address_that_squashed_someone_elses_commits_is_no_squash_evidence() -> None:
+    """Sam's address merged three pull requests of Sam's own and one holding only your commits:
+    one squash of yours does not make it yours."""
+    mine = branch_commit(ME, "Fix a typo", "1" * 40)
+    own = [branch_commit(COLLEAGUE, f"feat: part {i}", f"{i + 2:040x}") for i in range(3)]
+    squashes = (
+        squash_of(SAMS_GITHUB, "Fix a typo"),
+        *(squash_of(SAMS_GITHUB, f"feat: part {i}", sha=f"{i + 10:040x}") for i in range(3)),
+    )
+    reach = {c.sha: Reach.PUSHED for c in (mine, *own)}
+    history = collection(held("app", mine, *own, *squashes, github_commits=squashes,
+                              reach=reach))  # fmt: skip
+    assert rules(suggest(history, MINE, {}), SAMS_GITHUB.email) == []
+
+
+def test_someone_elses_commit_in_any_clone_is_evidence_against() -> None:
+    """Sam's commit with the squash's title is only in an older clone, fetched while Sam's pull
+    request was open: it still says the squash is not only yours."""
+    mine = branch_commit(ME, "Add parser", "1" * 40)
+    sams = branch_commit(COLLEAGUE, "Add parser", "3" * 40)
+    squash = squash_of(SAMS_GITHUB, "Add parser")
+    history = collection(
+        held("app", mine, squash, github_commits=(squash,), reach={mine.sha: Reach.LOCAL}),
+        held("app-stale", sams, reach={sams.sha: Reach.PUSHED}),
+    )
+    assert rules(suggest(history, MINE, {}), SAMS_GITHUB.email) == []
+
+
+def test_only_squash_merges_in_the_period_are_counted() -> None:
+    """The lookback is read to pair squashes, not to count them: the row counts the period."""
+    mine = branch_commit(ME, "Fix a typo", "1" * 40, at="2026-01-04T10:00:00+02:00")
+    before = squash_of(ME_GITHUB, "Fix a typo", at="2026-01-07T10:00:00+02:00")
+    inside = squash_of(ME_GITHUB, "Fix a typo", sha="6" * 40)
+    history = collection(held("app", inside, lookback=(mine, before),
+                              github_commits=(inside, before),
+                              reach={mine.sha: Reach.PUSHED}))  # fmt: skip
+    [evidence] = suggest(history, MINE, {}).evidence[ME_GITHUB.email]
+    assert [(r.name, n) for r, n in evidence.repositories] == [("app", 1)]
 
 
 def test_a_squash_in_two_clones_is_one_squash_merge() -> None:

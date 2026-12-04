@@ -20,6 +20,7 @@ from tests.test_deliveries import at, started
 from tests.test_squash import branch, remote
 
 TWIN = Who(ME.name, "alex@elsewhere.test")  # the very same name, another person's address
+SAMS_GITHUB = Who(COLLEAGUE.name, "40400002+samc@users.noreply.github.com")  # Sam's on GitHub
 
 
 def listed(path: Path, configured: list[str]) -> dict[str, object]:
@@ -70,3 +71,39 @@ def test_a_colleagues_squash_of_their_own_branch_is_no_evidence(make_repo, tmp_p
     repo.github_squash("feat/sams", number=13, title="Sam's work", at=at(7), who=COLLEAGUE)
     repo.publish(remote(repo, tmp_path), "--all")
     assert listed(repo.path, [ME.email])[COLLEAGUE.email].evidence == ()
+
+
+def test_a_colleagues_request_opened_from_your_branch_is_no_evidence(make_repo, tmp_path):
+    """Sam opens a pull request from Alex's branch, so its title is Alex's commit's subject,
+    pushes a commit of Sam's own, and squash-merges it; GitHub deletes the branch, so only
+    Alex's branch is left. The title pairs, the other listed commit does not: Sam is not Alex."""
+    repo = started(make_repo)
+    branch(repo, "alex/parser", 4)
+    repo.branch("feat/parser", "alex/parser")
+    repo.switch("feat/parser")
+    repo.commit("fix parser tests", at=at(5), who=COLLEAGUE, files={"tests.txt": "y\n"})
+    repo.switch("main")
+    repo.github_squash("feat/parser", number=20, title="feat: alex/parser 4", at=at(7),
+                       who=SAMS_GITHUB)  # fmt: skip
+    repo.git("branch", "-D", "feat/parser")
+    repo.publish(remote(repo, tmp_path), "main")
+    assert listed(repo.path, [ME.email])[SAMS_GITHUB.email].evidence == ()
+
+
+def test_a_colleagues_commit_below_your_tip_but_never_read_is_not_taken_for_yours(
+    make_repo, tmp_path
+):
+    """Sam's commit at the start of the branch was written long before the period (a rebase keeps
+    its author date), so it is not read; Alex's fix is on top. The branch is not known to be all
+    Alex's, so Sam's squash of it is no evidence."""
+    repo = started(make_repo)
+    repo.branch("feat/login", "main")
+    repo.switch("feat/login")
+    repo.commit("feat: login", at="2025-11-03T10:00:00+01:00", who=COLLEAGUE,
+                committed_at=at(3), files={"login.txt": "x\n"})  # fmt: skip
+    repo.commit("fix lint", at=at(5), files={"lint.txt": "y\n"})
+    repo.switch("main")
+    repo.github_squash("feat/login", number=21, title="Login", at=at(7), who=SAMS_GITHUB,
+                       body="")  # GitHub set to the pull request's title alone  # fmt: skip
+    repo.publish(remote(repo, tmp_path), "--all")
+    assert listed(repo.path, [ME.email])[SAMS_GITHUB.email].evidence == ()
