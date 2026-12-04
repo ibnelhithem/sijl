@@ -1,7 +1,8 @@
 """Where `report --out` may write, and how it writes.
 
-Sijl never writes into a repository it reads, and the report file is
-the one thing it writes. So `--out` is checked against every scanned repository — its git dir and
+Sijl never writes into a repository it reads, and the report file is one of the two files it
+writes (the other is the config file, only with `identities --add`, after a yes:
+configedit.py). So `--out` is checked against every scanned repository — its git dir and
 its work trees, the main one and every linked worktree — and the rules are:
 
 - **Git's own files** — a git dir (`.git`, a bare repository, the common dir that holds every
