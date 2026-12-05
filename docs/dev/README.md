@@ -8,8 +8,10 @@ For people changing Sijl's code. User-facing docs live one level up in [`docs/`]
 - **[`code/`](code/)** — notes per module, added as modules change: what the module does, why it
   is built that way, the gotchas. So far: [`authors.py`](code/authors.md),
   [`suggest.py`](code/suggest.md) and [`configedit.py`](code/configedit.md) (`sijl identities`,
-  [ADR 0005](decisions/0005-sijl-identities.md)), and [`refreshed.py`](code/refreshed.md) (how
-  old each remote's picture is, [ADR 0006](decisions/0006-how-old-the-remote-picture-is.md)).
+  [ADR 0005](decisions/0005-sijl-identities.md)), [`refreshed.py`](code/refreshed.md) (how
+  old each remote's picture is, [ADR 0006](decisions/0006-how-old-the-remote-picture-is.md)), and
+  [`render/fields.py`](code/fields.md) (the fields a template can read,
+  [ADR 0007](decisions/0007-versioned-template-fields.md)).
 
 ## How Sijl fits together
 
