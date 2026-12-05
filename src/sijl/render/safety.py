@@ -46,6 +46,7 @@ from jinja2 import BaseLoader, StrictUndefined, TemplateSyntaxError, Undefined, 
 from jinja2.exceptions import SecurityError, TemplateNotFound, TemplateRuntimeError
 from jinja2.runtime import LoopContext
 from jinja2.sandbox import SandboxedEnvironment
+from jinja2.utils import missing
 
 from sijl.report import _cell, _code, _count, _md, share
 from sijl.text import printable
@@ -151,7 +152,7 @@ class View:
     """Named fields for templates (module docstring): `View(name=Text(…), commits=3)`. Its only
     attributes are its fields; `fields()` lists them for Python code."""
 
-    __slots__ = ("_fields",)
+    __slots__ = ("_fields", "_path")
 
     def __init__(self, **values: object) -> None:
         for name, value in values.items():
@@ -159,6 +160,7 @@ class View:
                 raise TypeError(f"a field name cannot start with '_': {name}")
             _check(value)
         object.__setattr__(self, "_fields", values)
+        object.__setattr__(self, "_path", "")  # set by fields.label(): `repositories[]`
 
     def __getattr__(self, name: str) -> object:
         try:
@@ -176,6 +178,11 @@ class View:
 def fields(view: View) -> dict[str, object]:
     """A View's fields, for Python code (templates read them as attributes)."""
     return dict(view._fields)
+
+
+def set_path(view: View, path: str) -> None:
+    """Where `view` sits in the context (`fields.label()`): a template cannot read it."""
+    object.__setattr__(view, "_path", path)
 
 
 def masked(value: object) -> object:
@@ -324,6 +331,14 @@ class FieldUndefined(StrictUndefined):
     @property
     def _undefined_message(self) -> str:
         holder = self._undefined_obj
+        if self._undefined_hint is None and (isinstance(holder, View) or holder is missing):
+            from sijl.render.fields import changed  # fields.py imports this module
+
+            name = str(self._undefined_name)
+            where = holder._path if isinstance(holder, View) else ""
+            note = changed(f"{where}.{name}" if where else name)
+            if note:  # renamed or removed: say what it became, and since when
+                return f"{name!r} {note}"
         if isinstance(holder, View) and self._undefined_hint is None:
             names = sorted(fields(holder))
             close = difflib.get_close_matches(str(self._undefined_name), names, n=1)
