@@ -14,6 +14,8 @@ How to install Sijl, set it up and read what it gives you. Start with the
   the ones probably yours, with their evidence.
 - [The report — `sijl report`](report.md) — every section of the Markdown report, periods,
   tickets, deliveries, links, your own template, and where `--out` may write.
+- [The fields a template can read](template-fields.md) — every name your own template can use,
+  its kind and the version that added it, and how the list is versioned.
 - [Asking Claude Code with the digest — `sijl digest`](digest.md) — the free route: the
   evidence of your period as one file for Claude Code or any AI chat, with other people's names
   redacted.

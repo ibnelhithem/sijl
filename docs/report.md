@@ -224,10 +224,15 @@ A template is a text file with placeholders, in the Jinja2 template language. A 
 
 - **Everything the built-in report shows is available by name**: your name, the period, every
   total, the summary paragraph, the highlights, every repository with its commits, the tickets,
-  the months, the kinds of work, the deliveries, the unpushed work. The built-in sections in
-  [`src/sijl/render/templates/`](../src/sijl/render/templates/) use every one of them, so they
-  are the best reference; `src/sijl/render/context.py` builds the values. A misspelt name is
+  the months, the kinds of work, the deliveries, the unpushed work.
+  [The fields a template can read](template-fields.md) lists every one, with its kind and the
+  Sijl version that added it; the built-in sections in
+  [`src/sijl/render/templates/`](../src/sijl/render/templates/) show most of them in use. A misspelt name is
   caught with a suggestion (see below).
+- **The list is versioned.** `{{ context_version }}` is its version, 1 today. New fields keep it;
+  a field is renamed, removed or changed in kind only in a major release, which raises it, and a template that
+  still uses the old name stops with the new one: "'total' was renamed to 'totals.commits' in
+  context version 2 (see the CHANGELOG)".
 - **Reuse the built-in sections**: `{% include "summary.md.j2" %}` drops in the built-in summary;
   the same works for `highlights`, `per_repository`, `tickets`, `months`, `kinds`, `delivered`,
   `not_pushed` and `appendix` — and `report.md.j2` is the whole built-in report.

@@ -22,6 +22,7 @@ from pathlib import Path
 from sijl import __version__
 from sijl.collect import RepoCommits
 from sijl.models import Delivery, RawCommit
+from sijl.render.fields import CONTEXT_VERSION, label
 from sijl.render.safety import FieldUndefined, Markdown, Text, View
 from sijl.report import (
     APPENDIX_NOTE,
@@ -332,6 +333,7 @@ def context(report: Report, *, custom: bool = False) -> dict[str, object]:
     template, `caveats` and `footer` are not values but an explanation: Sijl appends both
     after its output (a template could otherwise hide them in an HTML comment)."""
     values: dict[str, object] = {
+        "context_version": CONTEXT_VERSION,
         "version": Markdown(__version__),
         "person": Text(report.person),
         "emails": _texts(report.emails),
@@ -353,6 +355,7 @@ def context(report: Report, *, custom: bool = False) -> dict[str, object]:
         "appendix_note": Markdown(APPENDIX_NOTE),
         "footer": Markdown(FOOTER),
     }
+    label(values)
     if custom:
         for name in ("caveats", "footer"):
             values[name] = FieldUndefined(hint=ADDED_AFTER, name=name)
