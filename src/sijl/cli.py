@@ -60,6 +60,7 @@ from sijl.outfile import OutRefused, Place, places
 from sijl.outfile import check as check_out
 from sijl.outfile import write as write_out
 from sijl.redact import Redactor
+from sijl.refreshed import refreshed
 from sijl.remotes import Forges
 from sijl.render.markdown import CustomTemplate, check, read_template, render_report
 from sijl.render.safety import TemplateProblem
@@ -300,6 +301,7 @@ def _summary(loaded: Loaded) -> Report:
             forges=Forges.from_hosts(settings.github_hosts, settings.gitlab_hosts),
             ssh=SshRunner() if settings.ssh_aliases else None,
             jira_projects=settings.jira_projects,
+            stale_after=settings.stale_after,
             categorise=categoriser(settings.test_suites),
         )
     except FileNotFoundError:
@@ -704,11 +706,17 @@ def repos(
             max_depth=settings.max_depth,
             with_worktrees=True,
         )
+        ages = {repo.common_dir: refreshed(git, repo) for repo in found.repos}
     except FileNotFoundError:
         _fail("git is not installed, or not on PATH", EXIT_GIT)
     except GitError as exc:
         _fail(str(exc), EXIT_GIT)
-    typer.echo(listing_json(found) if as_json else render_listing(found), nl=False)
+    text = (
+        listing_json(found, ages)
+        if as_json
+        else render_listing(found, ages, today=_today(), stale_after=settings.stale_after)
+    )
+    typer.echo(text, nl=False)
     if not found.repos:  # the listing above says why
         _fail("no git repository found", EXIT_NO_REPOS)
 

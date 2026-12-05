@@ -25,6 +25,7 @@ from pathlib import Path
 
 from sijl.ai import ANSWER_LIMIT, ANSWER_LIMITS, DEFAULT_MODEL
 from sijl.models import DEDUPE_MODES, HOST_NAME
+from sijl.refreshed import parse_stale_after
 from sijl.tickets import PROJECT, STANDARDS
 from sijl.window import (
     COUNTING_RULE,
@@ -117,6 +118,14 @@ SETTINGS = (
         "SIJL_DEDUPE",
         "--dedupe",
         "How copies of one commit are matched: key (author, author time, subject) or patch-id",
+    ),
+    Setting(
+        "scan.stale_after",
+        "stale_after",
+        "str",
+        "SIJL_STALE_AFTER",
+        "",
+        "Name the repositories whose remote branches were last fetched longer ago: 30d, 6w, 6m",
     ),
     Setting(
         "jira.projects",
@@ -255,6 +264,7 @@ _PARSE = {
     "since": parse_day,
     "until": parse_day,
     "last": parse_last,
+    "stale_after": parse_stale_after,  # a length, written as --last is
     "quarter": parse_quarter,
     "half": parse_half,
     "year": check_year,
@@ -300,6 +310,7 @@ class Settings:
     max_depth: int = 4
     include_worktrees: bool = False
     dedupe: str = "key"
+    stale_after: str = "30d"  # scan.stale_after: a remote fetched longer ago is named
     jira_projects: tuple[str, ...] = ()  # project keys as Jira writes them: "PROJ"
     test_suites: tuple[str, ...] = ()  # repository folder names, besides *-tests and *-test
     since: str = ""

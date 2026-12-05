@@ -53,6 +53,7 @@ repos = []                         # repositories to include directly
 max_depth = 4                      # folder levels searched below each root
 include_worktrees = false          # true: also read detached scratch worktrees
 dedupe = "key"                     # "patch-id": copies must also make the same change
+stale_after = "30d"                # a clone last fetched longer ago is named in Caveats
 
 [jira]
 projects = ["PROJ", "OPS"]         # your Jira projects: their keys are grouped as tickets
@@ -109,6 +110,7 @@ Each setting can come from four places; a later one wins:
 | Search depth | `scan.max_depth` | `SIJL_MAX_DEPTH` | — |
 | Read detached worktrees | `scan.include_worktrees` | `SIJL_INCLUDE_WORKTREES` (`true`/`false`, `yes`/`no`, `1`/`0`) | `--include-worktrees` / `--no-include-worktrees` |
 | How copies are matched | `scan.dedupe` | `SIJL_DEDUPE` (`key` or `patch-id`) | `--dedupe` |
+| When a fetch is too old | `scan.stale_after` | `SIJL_STALE_AFTER` (`30d`, `6w`, `6m`, `1y`) | — |
 | Your Jira projects | `jira.projects` | `SIJL_JIRA_PROJECTS` (comma-separated) | `--jira-project` (repeatable) |
 | First day | `window.since` | `SIJL_SINCE` | `--since` |
 | Last day | `window.until` | `SIJL_UNTIL` | `--until` |

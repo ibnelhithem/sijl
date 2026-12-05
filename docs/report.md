@@ -115,7 +115,8 @@ last 6 months") and the rule it counts by — and your identities, then, in this
 8. **Not pushed yet** — only when there is any: your commits that are on no remote branch, per
    repository, each marked *local branch* or *worktree only*.
 9. **Caveats** — first how the period was counted (and, for a quarter, half or year still
-   running, that it stops at today), then what was scanned, what was not and why, and what is
+   running, that it stops at today), then what was scanned, what was not and why, how old the
+   remote branches read are ([How old that picture is](#how-old-that-picture-is)), and what is
    not counted yet.
 10. **Appendix: every counted commit** — the evidence behind every number: per repository, the
     busiest first, the folder and the project(s) it links to, then the date, short commit id and
@@ -386,6 +387,46 @@ A repository with **no remote at all** (a purely local project) is different: th
 to push to, so its commits are counted, and *Caveats* names the repository so a reader knows
 its work could not be checked as pushed. Sijl judges "pushed" from what your laptop last
 heard from the remote — it does not contact GitHub or GitLab.
+
+### How old that picture is
+
+What your laptop last heard is only as recent as your last `git fetch` (or `git pull`) in that
+clone. A clone last fetched two months ago misses every merge and push since: pull requests
+merged since look *not delivered*, and work you pushed from another computer is not counted at
+all. So *Caveats* says how old the picture is:
+
+- when a repository read has remote branches and Sijl can tell when they were refreshed: "The
+  oldest refresh of remote branches
+  (`git fetch`) was 63 days ago, in api: Sijl reads what the last fetch brought, and never
+  fetches.";
+- when some were not refreshed within `scan.stale_after` (30 days by default, written like
+  `--last`: `30d`, `6w`, `6m`, `1y`), or have no fetch recorded at all: "2 repositories not
+  refreshed within `30d` (`scan.stale_after`), or with no fetch recorded: api (63 days ago), web
+  (no fetch recorded). Merges and pushes made since are missing until you run `git fetch`
+  there." At most ten are named; the rest are counted, and `sijl repos` shows every one.
+
+Run `git fetch` in those clones and run the report again. Sijl itself never fetches.
+
+How "last refreshed" is found, without the network and without reading the remote's address or
+what it sent: the newest of two dates, the time `FETCH_HEAD` was last written by a fetch that
+got an answer (every fetch and pull writes it, also in a linked worktree) and the newest entry a
+fetch, a pull or a clone wrote in the remote branches' history (the reflog). A push is not a
+refresh: it moves one remote branch, not the others. A repository whose reflogs are turned off
+and that was never fetched since cloning says *no fetch recorded*, never "fresh".
+
+What it cannot tell, and which way it errs:
+
+- **A fetch that failed** (offline, no VPN, the remote gone) is not a refresh: git empties
+  `FETCH_HEAD` before it connects, and an empty one is not counted.
+- **A fetch of something else counts.** `git fetch origin refs/pull/12/head` (what checking out a
+  fork's pull request does), `git fetch <address> main`, or a fetch of a second remote writes
+  `FETCH_HEAD` too, although the remote branches Sijl reads did not move. With several remotes,
+  the newest refresh of any of them is the answer. Run a plain `git fetch` when in doubt.
+- **A single-branch clone of a branch other than the default** (`git clone --single-branch -b
+  side`) says *no fetch recorded* until its first fetch: git writes the clone's entry only for
+  the remote's default branch (`origin/HEAD`).
+- **A date no clock can hold** in that history (corrupt, or forged) makes the repository *no
+  fetch recorded*: it is named, and the run goes on.
 
 ## Rebased and cherry-picked copies
 

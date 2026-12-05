@@ -41,6 +41,7 @@ from sijl.git import GitRunner, SshRunner
 from sijl.identity import EVERYONE, IdentitySet, Matcher
 from sijl.models import BOTH, LINKED, PROMOTED, Delivery, Lines, RawCommit, Reach, Repo, Skipped
 from sijl.normalize import collapse
+from sijl.refreshed import NO_REMOTE, Refreshed, age, out_of_date, refreshed
 from sijl.remotes import UNKNOWN_HOST, UNREADABLE, Forges, HostResolver, Links, link_commits
 from sijl.squash import link_squashes
 from sijl.tickets import ticket_finder
@@ -84,6 +85,7 @@ DELIVERIES_NOTE = (
 )
 PREFIXES_SHOWN = 10  # ticket-shaped prefixes outside jira.projects, in *Tickets* and Caveats
 REFUSED_SHOWN = 10  # ids the false-positive guard refused, named in Caveats
+REFRESH_NAMED = 10  # repositories not refreshed within scan.stale_after, named in Caveats
 POSITIONS_NOTE = (
     "*In a ticket position*: before the subject (`ABC-1: …`), as its scope (`feat(ABC-1): …`), "
     "in brackets at its end, in a merged branch's name, on a `Closes` or `Refs` line, or in a "
@@ -126,6 +128,8 @@ class Report:
     generated_on: date
     not_searched: tuple[Skipped, ...] = ()  # folders pruned by rule during discovery
     links: Links = field(default_factory=Links)  # commit links, by repository
+    refreshed: tuple[tuple[Repo, Refreshed], ...] = ()  # each repository read: its remote's age
+    stale_after: str = "30d"  # scan.stale_after: an older refresh is named in Caveats
 
     @property
     def total(self) -> int:
@@ -221,6 +225,7 @@ def build_report(
     tickets_of: TicketsOf | None = None,
     categorise: Categorise = review_category,
     jira_projects: Sequence[str] = (),
+    stale_after: str = "30d",
 ) -> Report:
     """`ssh` resolves ssh host aliases (`forges.ssh_aliases`); without it none is resolved.
     `tickets_of` finds ticket keys in a delivery's branch, title and message; by default the
@@ -252,6 +257,8 @@ def build_report(
         generated_on=generated_on,
         not_searched=found.pruned,
         links=links,
+        refreshed=tuple((rc.repo, refreshed(git, rc.repo)) for rc in collection.repos),
+        stale_after=stale_after,
     )
 
 
@@ -726,6 +733,44 @@ def period_caveat(window: Window) -> str:
     return line
 
 
+def refresh_caveats(report: Report) -> list[str]:
+    """How old the picture of each remote is (issue #6): the oldest refresh, then the
+    repositories not refreshed within `scan.stale_after` or with no fetch recorded, oldest
+    first, at most REFRESH_NAMED named. One with no remote branches has nothing to refresh."""
+    today = report.generated_on
+    remote = [(repo, r) for repo, r in report.refreshed if r.unknown != NO_REMOTE]
+    known = sorted((r.at, repo.name) for repo, r in remote if r.at is not None)
+    lines = []
+    if known:
+        at, name = known[0]
+        lines.append(
+            f"The oldest refresh of remote branches (`git fetch`) was {age(at, today)}, in "
+            f"{_md(name)}: Sijl reads what the last fetch brought, and never fetches."
+        )
+    stale = sorted(
+        ((repo, r) for repo, r in remote if out_of_date(r, report.stale_after, today)),
+        key=lambda item: (item[1].at is not None, item[1].at or today, item[0].name),
+    )
+    if stale:
+        n = len(stale)
+        named = ", ".join(
+            f"{_md(repo.name)} ({age(r.at, today) if r.at else r.unknown})"
+            for repo, r in stale[:REFRESH_NAMED]
+        )
+        more = (
+            f" and {n - REFRESH_NAMED} more (`sijl repos` shows each one's)"
+            if n > (REFRESH_NAMED)
+            else ""
+        )
+        lines.append(
+            f"{_count(n, 'repository', 'repositories')} not refreshed within "
+            f"{_code(report.stale_after)} (`scan.stale_after`), or with no fetch recorded: "
+            f"{named}{more}. Merges and pushes made since are missing until you run "
+            "`git fetch` there."
+        )
+    return lines
+
+
 def caveats(report: Report) -> list[str]:
     c = report.collection
     lines = [
@@ -761,6 +806,7 @@ def caveats(report: Report) -> list[str]:
             f"{'is' if unpushed == 1 else 'are'} listed under *Not pushed yet* and left out of "
             "the totals."
         )
+    lines += refresh_caveats(report)
     unchecked = sorted(_md(rc.repo.name) for rc in c.repos_without_remote if rc.commits)
     if unchecked:
         lines.append(

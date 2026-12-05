@@ -139,6 +139,7 @@ By conventional-commit kind — the `type:` that starts a subject:
 - Lines of a squash merge counted as code are its own change against the commit before it (`git log --numstat`: a renamed file counts what changed in it, a binary file has no lines).
 - Who merged a squash merge is not in git — GitHub is its committer, the pull request's author its author — so *Merged by* says *not recorded*.
 - 1 commit on no remote branch is listed under *Not pushed yet* and left out of the totals.
+- The oldest refresh of remote branches (`git fetch`) was today, in app: Sijl reads what the last fetch brought, and never fetches.
 - No remote-tracking branches in tools: commits there are counted, but whether they were pushed cannot be checked.
 - 1 rebased or cherry-picked copy of a commit (same author, author time and subject) is not counted again; the copies' SHAs are listed beside the one kept, the best-pushed.
 - 3 pull requests are linked to the only GitHub project whose branches hold their merge — site (3). In a fork synced from its upstream, a pull request's number may belong to the upstream project instead; only the GitHub API can tell.

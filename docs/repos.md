@@ -36,7 +36,10 @@ sijl repos                                             # folders from your confi
   (repeatable). As with `sijl report`, giving either on the command line replaces the folders
   and repositories in your configuration file.
 - `--json` — print JSON instead of text: an object with `repositories`, `skipped` (not scanned)
-  and `pruned` (not searched, by rule), in a fixed order, with exact folder names.
+  and `pruned` (not searched, by rule), in a fixed order, with exact folder names. Each
+  repository has `remote_refreshed` (when its remote branches were last refreshed: an ISO 8601
+  time in UTC, or `null`) and `remote_refreshed_unknown` (`null`, or why it is not known:
+  `no remote branches`, `no fetch recorded`, `its references could not be read`).
 - `--config` — read settings from another file.
 
 The readable list has three parts, always in this order and always present (an empty part says
@@ -45,10 +48,13 @@ The readable list has three parts, always in this order and always present (an e
 ```text
 Repositories (3)
 - api — /Users/you/code/work/api
+  remote branches refreshed 2026-10-01, 63 days ago: not refreshed within 30d (scan.stale_after), run git fetch there
 - notes — /Users/you/code/personal/notes
+  no remote branches: nothing to refresh
   1 linked worktree:
   - /Users/you/code/personal/notes-draft — branch draft
 - web — /Users/you/code/work/web
+  remote branches refreshed 2026-12-02, 1 day ago
 
 Not scanned (2)
 - /Users/you/code/personal/scratch — no git repository inside
@@ -62,7 +68,15 @@ Not searched, by rule (1)
    working copy (a mirror), *submodule of …* for a project inside another one. Under it, its
    **linked worktrees** — the extra working copies — each with the branch it is on (or the commit
    it is parked at, *detached*), marked *locked* when git was told to keep it, and *its folder is
-   gone* when the folder was deleted but git still remembers it.
+   gone* when the folder was deleted but git still remembers it. On the line below the
+   repository: when its **remote branches were last refreshed** (the last `git fetch`, `git pull`
+   or clone, in your computer's time zone) and how long ago, marked *not refreshed within …*
+   when that is longer ago than `scan.stale_after` (30 days by default, counted as `--last`
+   counts: today included). *No remote branches* means there is
+   nothing to refresh; *no fetch recorded* means there are remote branches but neither git's
+   `FETCH_HEAD` nor their history says when they were fetched. Sijl never fetches: run
+   `git fetch` in that folder. The report's *Caveats* says the same
+   ([How old that picture is](report.md#how-old-that-picture-is)).
 2. **Not scanned** — every place that could have held a repository but was not read, with the
    reason.
 3. **Not searched, by rule** — folders Sijl deliberately does not search into (see below).
@@ -74,8 +88,9 @@ is still printed — it says why), 2 when no folder was given, and 1 when git is
 
 `sijl repos` uses the same settings as `sijl report` — see
 [Configuration](configuration.md): `scan.roots`, `scan.repos` and `scan.max_depth` (how many
-folder levels below each root are searched, 4 by default). It needs no email addresses and no
-period.
+folder levels below each root are searched, 4 by default) and `scan.stale_after` (when a
+remote's last refresh is old enough to mark, 30 days by default). It needs no email addresses
+and no period.
 
 ## Behaviour & limits
 
