@@ -26,10 +26,14 @@ JSON export (#5) will have one.
    version that added it) and `CHANGED` (every renamed or removed path, its replacement, the
    context version that changed it).
 3. **The registry is checked against the code**: a full report built on the golden test's
-   synthetic history is walked (`fields.paths()`), and the walk must hold exactly `FIELDS`,
-   each value of its kind. A committed snapshot (`tests/golden/template_fields.txt`) makes a
-   path that leaves, or changes kind, fail unless `CONTEXT_VERSION` was raised and `CHANGED`
-   names it; a field's "since" cannot change.
+   synthetic history is walked (`fields.paths()`), and the walk must hold exactly `FIELDS`;
+   the walk of that report and of an empty one (an identity with no commit there, where the
+   optional fields are none) must hold only values of the registered kinds. A committed
+   snapshot (`tests/golden/template_fields.txt`, kinds as stable ids, so rewording the docs is
+   not a change) makes a path that leaves fail unless `CONTEXT_VERSION` was raised and
+   `CHANGED` names it with a replacement that exists, and a changed kind fail unless
+   `CONTEXT_VERSION` was raised (the name stays, so there is no `CHANGED` entry); a field's
+   "since" cannot change, and a new field's is a release after the current one.
 4. **The message**: each `View` learns its path (`fields.label()`, after `context()` builds the
    values), so `FieldUndefined` can look a missing field up in `CHANGED` and say "'total' was
    renamed to 'totals.commits' in context version 2 (see the CHANGELOG)", for a field inside a

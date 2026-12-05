@@ -20,7 +20,9 @@ page()            the field tables of docs/template-fields.md
 
 `render/context.py` adds `context_version` to the values and calls `label()` last.
 `render/safety.FieldUndefined` asks `changed()` (imported where it is used: `fields.py`
-imports `safety.py`) for a missing top-level name or a missing field of a labelled `View`.
+imports `safety.py`) for a missing top-level name or a missing field of a labelled `View`. A
+`View` with no path (one `masked()` built for the second, masked pass) is not looked up: its
+bare field name is not a top-level path.
 
 ## Why it is built this way
 
@@ -32,7 +34,12 @@ imports `safety.py`) for a missing top-level name or a missing field of a labell
   `not_pushed.repos[].name`); a rename of one must not be reported for the others. A `View`
   holds its path in a slot templates cannot read (the sandbox refuses `_` names).
 - **Kinds come from the values**, so a field that turns from a number into a sentence is a
-  change in meaning: the snapshot holds the kind, and the test treats a new kind like a removal.
+  change in meaning: the snapshot holds the kind as a stable id (`text`, `markdown`, `number`,
+  `bool`, `list`, `group`, `…|none`), and a new kind needs a raised version. `WORDS` is how the
+  docs say them, so rewording the docs changes nothing public.
+- **An empty report is walked too.** In the golden report most optional fields hold a value;
+  the same history for an identity with no commit there makes them none, so a field that starts
+  being none without being registered so fails the kind test.
 - **Optional fields** (`…, or none`) are the ones `context()` sets to `None` when a report has
   nothing there: `highlights.month`, `streak.first`, `streak.last`, `kinds.breaking`, the shares
   of kinds and categories, `tickets.sentence`, `not_pushed.sentence`, and a delivery's
@@ -41,7 +48,7 @@ imports `safety.py`) for a missing top-level name or a missing field of a labell
 ## Gotchas
 
 - **The golden scenario must show every field**: a list that is empty there hides its items'
-  fields from the walk, and the test then reports them as unregistered. Extend
+  fields from the walk, and the test then names them (it prints the paths in one place only). Extend
   `tests/test_report_golden.scenario()` rather than the registry.
 - **`caveats` and `footer` are registered** although a custom template cannot read them (Sijl
   appends both after it): the built-in templates do, and the docs say so.
