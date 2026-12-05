@@ -31,7 +31,9 @@ it is, and the Sijl version it was added in.
   2 (see the CHANGELOG)`.
 
 A template can also check the version itself, for example
-`{% if context_version != 1 %}This template was written for version 1.{% endif %}`.
+`{% if context_version is not defined or context_version != 1 %}This template was written for
+version 1.{% endif %}` (Sijl 1.0.2 and earlier have no `context_version`: `is not defined`
+keeps such a template working there too).
 
 ## Every field
 
@@ -43,7 +45,7 @@ The first table says what each top-level field holds; the second lists every pat
 |---|---|
 | `appendix_note` | the sentence above the appendix |
 | `caveats` | every Caveats line (not readable in a custom template: Sijl adds them after it) |
-| `context_version` | this list's version: raised only when a field is renamed or removed |
+| `context_version` | this list's version: raised only when a field is renamed, removed or changes kind |
 | `delivered` | merge requests and pull requests, grouped as *Delivered* shows them |
 | `emails` | your configured addresses |
 | `footer` | the closing line (not readable in a custom template: Sijl adds it after it) |
@@ -67,8 +69,8 @@ The first table says what each top-level field holds; the second lists every pat
 |---|---|---|
 | `appendix_note` | text Sijl wrote | 1.0.0 |
 | `caveats` | list | 1.0.0 |
-| `context_version` | number | 1.1.0 |
 | `caveats[]` | text Sijl wrote | 1.0.0 |
+| `context_version` | number | 1.1.0 |
 | `delivered` | group | 1.0.0 |
 | `delivered.groups` | list | 1.0.0 |
 | `delivered.groups[]` | group | 1.0.0 |

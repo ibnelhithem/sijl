@@ -331,7 +331,8 @@ class FieldUndefined(StrictUndefined):
     @property
     def _undefined_message(self) -> str:
         holder = self._undefined_obj
-        if self._undefined_hint is None and (isinstance(holder, View) or holder is missing):
+        placed = holder is missing or (isinstance(holder, View) and holder._path)
+        if self._undefined_hint is None and placed:  # a View with no path: not looked up
             from sijl.render.fields import changed  # fields.py imports this module
 
             name = str(self._undefined_name)

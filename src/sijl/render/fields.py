@@ -2,17 +2,20 @@
 ADR 0007).
 
 `FIELDS` names every one by its path (`repositories[].rows[].sha`: `[]` is each item of a
-list), with its kind and the Sijl version that added it. `CHANGED` names every path renamed or
-removed since, with its replacement and the `CONTEXT_VERSION` that changed it. Templates read
-the number as `{{ context_version }}`, and it follows the rule of `sijl identities --json`'s
-`schema_version` (ADR 0005, D8): a new field keeps it; a renamed, removed or re-meant one
-raises it, only in a major release, with a CHANGELOG line.
+list), with its kind (an id; `page()` words it) and the Sijl version that added it. `CHANGED`
+names every path renamed or removed since, with its replacement ("" when removed) and the
+`CONTEXT_VERSION` that changed it. Templates read the number as `{{ context_version }}`, and
+it follows the rule of `sijl identities --json`'s `schema_version` (ADR 0005, D8): a new field
+keeps it; a field renamed, removed or changed in kind raises it, only in a major release, with
+a CHANGELOG line. A change of kind keeps the name, so it has no `CHANGED` entry.
 
 The registry is kept true by tests (`tests/test_template_fields.py`): a full report's context
-must hold exactly these paths; a path that leaves the committed snapshot
-(`tests/golden/template_fields.txt`) needs a raised `CONTEXT_VERSION` and a `CHANGED` entry;
-`docs/template-fields.md` is `page()` word for word; every `CHANGED` path is in the CHANGELOG.
-`label()` gives each `View` its path, so a missing field's message can find it in `CHANGED`.
+must hold exactly these paths, and a full and an empty one only values of these kinds; a path
+that leaves the committed snapshot (`tests/golden/template_fields.txt`) needs a raised
+`CONTEXT_VERSION` and a `CHANGED` entry naming a field that exists, a changed kind a raised
+`CONTEXT_VERSION`; a new field's version is a release still to come; `docs/template-fields.md`
+is `page()` word for word; every `CHANGED` path is in the CHANGELOG. `label()` gives each
+`View` its path, so a missing field's message can find it in `CHANGED`.
 """
 
 from __future__ import annotations
@@ -23,20 +26,23 @@ from sijl.render.safety import Markdown, Text, View, fields, set_path
 
 CONTEXT_VERSION = 1
 
-# The kinds, as the docs name them.
-TEXT = "text from your repositories"
-MARKDOWN = "text Sijl wrote"
-NUMBER = "number"
-YES_NO = "yes or no"
-LIST = "list"
-GROUP = "group"
-OR_NONE = ", or none"
+# The kinds: stable ids, which the snapshot holds; WORDS is how the docs say them.
+TEXT, MARKDOWN, NUMBER, YES_NO, LIST, GROUP = "text", "markdown", "number", "bool", "list", "group"
+OR_NONE = "|none"  # a kind's id + OR_NONE: some reports have nothing there
+WORDS = {
+    TEXT: "text from your repositories",
+    MARKDOWN: "text Sijl wrote",
+    NUMBER: "number",
+    YES_NO: "yes or no",
+    LIST: "list",
+    GROUP: "group",
+}
 
 FIELDS: dict[str, tuple[str, str]] = {
     "appendix_note": (MARKDOWN, "1.0.0"),
     "caveats": (LIST, "1.0.0"),
-    "context_version": (NUMBER, "1.1.0"),
     "caveats[]": (MARKDOWN, "1.0.0"),
+    "context_version": (NUMBER, "1.1.0"),
     "delivered": (GROUP, "1.0.0"),
     "delivered.groups": (LIST, "1.0.0"),
     "delivered.groups[]": (GROUP, "1.0.0"),
@@ -199,7 +205,8 @@ CHANGED: dict[str, tuple[str, int]] = {}
 GROUPS: dict[str, str] = {
     "appendix_note": "the sentence above the appendix",
     "caveats": "every Caveats line (not readable in a custom template: Sijl adds them after it)",
-    "context_version": "this list's version: raised only when a field is renamed or removed",
+    "context_version": "this list's version: raised only when a field is renamed, removed or "
+    "changes kind",
     "delivered": "merge requests and pull requests, grouped as *Delivered* shows them",
     "emails": "your configured addresses",
     "footer": "the closing line (not readable in a custom template: Sijl adds it after it)",
@@ -271,7 +278,8 @@ def page() -> str:
     """The field list of `docs/template-fields.md`, as that page holds it."""
     out = ["| Field | Kind | Since |", "|---|---|---|"]
     for path, (what, since) in FIELDS.items():
-        out.append(f"| `{path}` | {what} | {since} |")
+        words = WORDS[what.removesuffix(OR_NONE)] + (", or none" if what.endswith(OR_NONE) else "")
+        out.append(f"| `{path}` | {words} | {since} |")
     groups = ["| Field | What it holds |", "|---|---|"]
     groups += [f"| `{name}` | {text} |" for name, text in sorted(GROUPS.items())]
     return "\n".join([*groups, "", *out]) + "\n"
