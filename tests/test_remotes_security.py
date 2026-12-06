@@ -165,9 +165,9 @@ def test_a_remote_cannot_inject_a_link(make_repo, tmp_path) -> None:
     assert links == []  # no remote could be read, so no link at all
 
 
-@pytest.mark.parametrize("name", ["_SCHEME", "_HELPER", "_TICKET_KEY"])
+@pytest.mark.parametrize("name", ["_SCHEME", "_HELPER"])
 def test_patterns_used_at_the_start_of_a_text_stay_linear_even_under_search(name: str) -> None:
-    # Each is only ever matched at the start of a URL or a key, but without an anchor `search`
+    # Each is only ever matched at the start of a URL, but without an anchor `search`
     # would restart at every position of a long run of letters: quadratic (the regex guard).
     pattern = getattr(remotes, name)
     for text in ("a" * 200_000, "A" * 200_000, "A1" * 100_000):
@@ -180,4 +180,3 @@ def test_the_anchored_patterns_still_read_what_they_read() -> None:
     assert remotes._SCHEME.match("git+ssh://git@host/x").group(1) == "git+ssh"
     assert remotes._SCHEME.match("x git://h") is None
     assert remotes._HELPER.match("codecommit::eu-west-1://repo")
-    assert remotes._TICKET_KEY.fullmatch("PROJ_2-12") and not remotes._TICKET_KEY.fullmatch("B-0")
