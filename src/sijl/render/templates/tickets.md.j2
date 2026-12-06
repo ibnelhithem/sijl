@@ -9,7 +9,7 @@
 | Ticket | Commits | {% if tickets.requests_column %}Requests | {% endif %}First | Last |
 |---|---|---|---|{% if tickets.requests_column %}---|{% endif +%}
 {% for ticket in tickets.rows %}
-| {{ ticket.key|cell }} | {{ ticket.commits }} | {% if tickets.requests_column %}{{ ticket.deliveries }} | {% endif %}{{ ticket.first }} | {{ ticket.last }} |
+| {% if ticket.link %}{{ ticket.link }}{% else %}{{ ticket.key|cell }}{% endif %} | {{ ticket.commits }} | {% if tickets.requests_column %}{{ ticket.deliveries }} | {% endif %}{{ ticket.first }} | {{ ticket.last }} |
 {% endfor %}
 
 {% endif %}

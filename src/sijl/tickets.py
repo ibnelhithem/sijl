@@ -234,3 +234,38 @@ def ticket_finder(projects: Iterable[str]) -> Callable[[str], frozenset[str]]:
         return frozenset(key for key in found.keys if key.rpartition("-")[0] in allowed)
 
     return tickets_of
+
+
+# ------------------------------------------------------------------------- jira.base_url (#2)
+
+BASE_URL_RULE = (
+    "must be an https:// address with no user name, password, query or fragment, like "
+    "https://jira.example.com"
+)
+_HOST = re.compile(r"[a-z0-9][a-z0-9.-]{0,252}")  # lower-cased: what a link Sijl builds holds
+_PATH = re.compile(r"(?:/[A-Za-z0-9._~%-]+)*")  # segments the links Sijl builds allow
+
+
+def jira_base_url(text: str) -> str:
+    """`jira.base_url` checked and kept as links are built from it: `https://`, a host and an
+    optional port and path, the host lower-cased and a last `/` dropped; "" when unset. Anything
+    else raises ValueError, whose message never repeats the value: it may hold a password."""
+    raw = text.strip()
+    if not raw:
+        return ""
+    if not raw.startswith("https://") or any(c in raw for c in "@?#\\") or not raw.isprintable():
+        raise ValueError(BASE_URL_RULE)
+    host, _, rest = raw.removeprefix("https://").partition("/")
+    name, colon, port = host.lower().partition(":")
+    path = ("/" + rest).rstrip("/") if rest else ""
+    if not _HOST.fullmatch(name) or not _PATH.fullmatch(path) or " " in raw:
+        raise ValueError(BASE_URL_RULE)
+    if colon and not (port.isascii() and port.isdigit() and 0 < int(port) <= 65535):
+        raise ValueError(BASE_URL_RULE)
+    return f"https://{name}{colon}{port}{path}"
+
+
+def ticket_url(base_url: str, key: str) -> str:
+    """The ticket's page: `<base_url>/browse/PROJ-123`. The key is already one of your projects'
+    (`PROJ-123` shape), so it needs no escaping."""
+    return f"{base_url}/browse/{key}"

@@ -44,7 +44,8 @@ from sijl.normalize import collapse
 from sijl.refreshed import NO_REMOTE, Refreshed, age, out_of_date, refreshed
 from sijl.remotes import UNKNOWN_HOST, UNREADABLE, Forges, HostResolver, Links, link_commits
 from sijl.squash import link_squashes
-from sijl.tickets import ticket_finder
+from sijl.tickets import jira_base_url as _jira_base_url
+from sijl.tickets import ticket_finder, ticket_url
 from sijl.window import Window, long_day
 
 if TYPE_CHECKING:  # render/ imports this module: only for the annotation
@@ -129,6 +130,7 @@ class Report:
     not_searched: tuple[Skipped, ...] = ()  # folders pruned by rule during discovery
     links: Links = field(default_factory=Links)  # commit links, by repository
     refreshed: tuple[tuple[Repo, Refreshed], ...] = ()  # each repository read: its remote's age
+    jira_base_url: str = ""  # jira.base_url, checked (tickets.jira_base_url): "" means no links
     stale_after: str = "30d"  # scan.stale_after: an older refresh is named in Caveats
 
     @property
@@ -226,6 +228,7 @@ def build_report(
     categorise: Categorise = review_category,
     jira_projects: Sequence[str] = (),
     stale_after: str = "30d",
+    jira_base_url: str = "",
 ) -> Report:
     """`ssh` resolves ssh host aliases (`forges.ssh_aliases`); without it none is resolved.
     `tickets_of` finds ticket keys in a delivery's branch, title and message; by default the
@@ -259,6 +262,7 @@ def build_report(
         links=links,
         refreshed=tuple((rc.repo, refreshed(git, rc.repo)) for rc in collection.repos),
         stale_after=stale_after,
+        jira_base_url=_jira_base_url(jira_base_url),
     )
 
 
@@ -267,6 +271,12 @@ def build_report(
 
 def _count(n: int, noun: str, plural: str = "") -> str:
     return f"{n:,} {noun if n == 1 else plural or noun + 's'}"
+
+
+def ticket_address(report: Report, key: str) -> str:
+    """Where a ticket of `jira.projects` links (`<jira.base_url>/browse/KEY`), or "" without
+    `jira.base_url`. Only keys of your projects are passed here: a suggested prefix never is."""
+    return ticket_url(report.jira_base_url, key) if report.jira_base_url else ""
 
 
 def _link(text: str, url: str) -> str:

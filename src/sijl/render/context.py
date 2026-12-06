@@ -46,6 +46,7 @@ from sijl.report import (
     not_pushed_sentence,
     share,
     summary_paragraph,
+    ticket_address,
     tickets_sentence,
     where,
     your_commits_cell,
@@ -56,6 +57,14 @@ from sijl.window import COUNTING_RULE, long_day
 
 def _texts(items: Iterable[str]) -> tuple[Text, ...]:
     return tuple(Text(item) for item in items)
+
+
+def _ticket_link(report: Report, key: str) -> Markdown | None:
+    """A ticket's key linked to its Jira page (`jira.base_url`), or None without the setting: a
+    whole link Sijl built, as `request` is, so a custom template may print it; a template that
+    built its own link from a bare address would be refused (`render.markdown._carriers`)."""
+    address = ticket_address(report, key)
+    return Markdown(_link(key, address)) if address else None
 
 
 def _day(day: date | None) -> Markdown | None:
@@ -135,6 +144,7 @@ def _highlights(report: Report) -> View:
         tickets=tuple(
             View(
                 key=Text(t.key),
+                link=_ticket_link(report, t.key),
                 commits=t.commits,
                 deliveries=t.deliveries,
                 named=Markdown(named_in(t)),
@@ -186,6 +196,7 @@ def _tickets(report: Report) -> View:
         rows=tuple(
             View(
                 key=Text(t.key),
+                link=_ticket_link(report, t.key),
                 commits=t.commits,
                 deliveries=t.deliveries,
                 first=Markdown(t.first.isoformat()),
@@ -318,6 +329,7 @@ def built_urls(report: Report) -> frozenset[str]:
         urls.update(project.url for project in links.of(path).projects)
         urls.update(links.commit_url(path, commit.sha) for commit in rc.commits)
         urls.update(links.request_url(path, d) for d in (*rc.deliveries, *rc.via.values()))
+    urls.update(ticket_address(report, t.key) for t in report.insights.tickets.per_ticket)
     urls.discard("")
     return frozenset(urls)
 

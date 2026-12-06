@@ -121,6 +121,7 @@ The first table says what each top-level field holds; the second lists every pat
 | `highlights.tickets[].first` | text Sijl wrote | 1.0.0 |
 | `highlights.tickets[].key` | text from your repositories | 1.0.0 |
 | `highlights.tickets[].last` | text Sijl wrote | 1.0.0 |
+| `highlights.tickets[].link` | text Sijl wrote, or none | 1.1.0 |
 | `highlights.tickets[].named` | text Sijl wrote | 1.0.0 |
 | `highlights.tickets_of` | number | 1.0.0 |
 | `kinds` | group | 1.0.0 |
@@ -199,6 +200,7 @@ The first table says what each top-level field holds; the second lists every pat
 | `tickets.rows[].first` | text Sijl wrote | 1.0.0 |
 | `tickets.rows[].key` | text from your repositories | 1.0.0 |
 | `tickets.rows[].last` | text Sijl wrote | 1.0.0 |
+| `tickets.rows[].link` | text Sijl wrote, or none | 1.1.0 |
 | `tickets.sentence` | text Sijl wrote, or none | 1.0.0 |
 | `tickets.shown` | yes or no | 1.0.0 |
 | `tickets.suggestions` | list | 1.0.0 |

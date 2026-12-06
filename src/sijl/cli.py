@@ -302,6 +302,7 @@ def _summary(loaded: Loaded) -> Report:
             ssh=SshRunner() if settings.ssh_aliases else None,
             jira_projects=settings.jira_projects,
             stale_after=settings.stale_after,
+            jira_base_url=settings.jira_base_url,
             categorise=categoriser(settings.test_suites),
         )
     except FileNotFoundError:

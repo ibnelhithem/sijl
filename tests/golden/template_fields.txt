@@ -53,6 +53,7 @@ highlights.tickets[].deliveries	number	1.0.0
 highlights.tickets[].first	markdown	1.0.0
 highlights.tickets[].key	text	1.0.0
 highlights.tickets[].last	markdown	1.0.0
+highlights.tickets[].link	markdown|none	1.1.0
 highlights.tickets[].named	markdown	1.0.0
 highlights.tickets_of	number	1.0.0
 kinds	group	1.0.0
@@ -131,6 +132,7 @@ tickets.rows[].deliveries	number	1.0.0
 tickets.rows[].first	markdown	1.0.0
 tickets.rows[].key	text	1.0.0
 tickets.rows[].last	markdown	1.0.0
+tickets.rows[].link	markdown|none	1.1.0
 tickets.sentence	markdown|none	1.0.0
 tickets.shown	bool	1.0.0
 tickets.suggestions	list	1.0.0

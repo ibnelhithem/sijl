@@ -16,7 +16,7 @@
 {% if highlights.tickets %}
 - **Most active tickets** ({{ highlights.tickets|length }} of {{ highlights.tickets_of }}, by commits naming them):
 {% for ticket in highlights.tickets %}
-  - {{ ticket.key|md }} — {{ ticket.named }}, {{ ticket.first }} to {{ ticket.last }}
+  - {% if ticket.link %}{{ ticket.link }}{% else %}{{ ticket.key|md }}{% endif %} — {{ ticket.named }}, {{ ticket.first }} to {{ ticket.last }}
 {% endfor %}
 {% endif %}
 
