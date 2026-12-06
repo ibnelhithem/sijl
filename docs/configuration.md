@@ -216,10 +216,12 @@ base_url = "https://jira.example.com"   # PROJ-1234 links to https://jira.exampl
 ```
 
 - Sijl only builds the address; it never contacts Jira.
-- Only an `https://` address with a host, and optionally a port and a path (`https://acme.example.com/jira`),
-  is accepted. A user name, a password, a query (`?…`) or a fragment (`#…`) stops the run (exit
-  code 2) with a message naming the setting and where it came from, but not the value, in case
-  it held a password. A last `/` is dropped and the host is written in lower case.
+- Only a plain `https://` address is accepted: a host name, then optionally a port and a path
+  of letters, digits and `.` `_` `~` `-` (`https://acme.example.com:8443/jira`). Anything else
+  stops the run (exit code 2) with a message naming the setting and where it came from, but
+  not the value, in case it held a password: a user name or password (`alex:…@`), a query
+  (`?…`), a fragment (`#…`), a `.` or `..` path segment, `%`, `+` or a port of more than five
+  digits. One last `/` is dropped and the host is written in lower case.
 - Prefixes Sijl only suggests (not in `jira.projects`) are never linked, and the digest keeps
   plain ids.
 - Also `SIJL_JIRA_BASE_URL`. Empty (the default) means no links: the report is the same as

@@ -20,6 +20,8 @@ import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
+from sijl.models import HOST_NAME
+
 # Prefixes written like a project key that are standards, encodings, hashes and other well-known
 # names with a number — never a Jira project (`jira.projects` refuses them too).
 STANDARDS = frozenset({
@@ -239,33 +241,42 @@ def ticket_finder(projects: Iterable[str]) -> Callable[[str], frozenset[str]]:
 # ------------------------------------------------------------------------- jira.base_url (#2)
 
 BASE_URL_RULE = (
-    "must be an https:// address with no user name, password, query or fragment, like "
+    "must be a plain https:// address — a host name, then an optional port and path of letters, "
+    "digits and . _ ~ - — with no user name, password, query or fragment, like "
     "https://jira.example.com"
 )
-_HOST = re.compile(r"[a-z0-9][a-z0-9.-]{0,252}")  # lower-cased: what a link Sijl builds holds
-_PATH = re.compile(r"(?:/[A-Za-z0-9._~%-]+)*")  # segments the links Sijl builds allow
+_PORT = re.compile(r"[0-9]{1,5}")  # what `report._LINK` takes: more digits would drop the links
+_PATH = re.compile(r"(?:/[A-Za-z0-9._~-]+)*")  # unreserved characters only: no `%`, `+` or `;`
+_KEY_SHAPE = re.compile(rf"\A{_KEY}\Z")  # `\A`: `search` must not restart at every letter
 
 
 def jira_base_url(text: str) -> str:
-    """`jira.base_url` checked and kept as links are built from it: `https://`, a host and an
-    optional port and path, the host lower-cased and a last `/` dropped; "" when unset. Anything
-    else raises ValueError, whose message never repeats the value: it may hold a password."""
+    """`jira.base_url` checked and kept as links are built from it: `https://`, a host name, an
+    optional port and a path of plain segments (never `.` or `..`), the host lower-cased and one
+    last `/` dropped; "" when unset. It is a strict part of what `report._LINK` takes, so every
+    ticket's link is kept. Anything else raises ValueError with BASE_URL_RULE, which never
+    repeats the value: it may hold a password."""
     raw = text.strip()
     if not raw:
         return ""
-    if not raw.startswith("https://") or any(c in raw for c in "@?#\\") or not raw.isprintable():
+    if not raw.isascii() or not raw.startswith("https://"):
+        raise ValueError(BASE_URL_RULE)  # ASCII first: `"\u212a".lower()` is an ASCII "k"
+    host, slash, rest = raw.removeprefix("https://").partition("/")
+    name, colon, port = host.partition(":")
+    path = slash + rest.removesuffix("/") if rest else ""
+    if not HOST_NAME.fullmatch(name) or not _PATH.fullmatch(path):
+        raise ValueError(BASE_URL_RULE)  # `@`, `?`, `#`, `\`, spaces and controls fit neither
+    if colon and not (_PORT.fullmatch(port) and 0 < int(port) < 65536):
         raise ValueError(BASE_URL_RULE)
-    host, _, rest = raw.removeprefix("https://").partition("/")
-    name, colon, port = host.lower().partition(":")
-    path = ("/" + rest).rstrip("/") if rest else ""
-    if not _HOST.fullmatch(name) or not _PATH.fullmatch(path) or " " in raw:
-        raise ValueError(BASE_URL_RULE)
-    if colon and not (port.isascii() and port.isdigit() and 0 < int(port) <= 65535):
-        raise ValueError(BASE_URL_RULE)
-    return f"https://{name}{colon}{port}{path}"
+    if any(segment in (".", "..") for segment in path.split("/")):
+        raise ValueError(BASE_URL_RULE)  # a browser would resolve them to another page
+    return f"https://{name.lower()}{colon}{port}{path}"
 
 
 def ticket_url(base_url: str, key: str) -> str:
-    """The ticket's page: `<base_url>/browse/PROJ-123`. The key is already one of your projects'
-    (`PROJ-123` shape), so it needs no escaping."""
+    """The ticket's page: `<base_url>/browse/PROJ-123`, `base_url` as `jira_base_url()` keeps
+    it. Only a key of the shape the finder reads is put in a link; anything else is a bug and
+    raises ValueError."""
+    if not _KEY_SHAPE.fullmatch(key):
+        raise ValueError("not a ticket key")
     return f"{base_url}/browse/{key}"
