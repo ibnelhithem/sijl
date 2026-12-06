@@ -57,6 +57,7 @@ stale_after = "30d"                # a clone last fetched longer ago is named in
 
 [jira]
 projects = ["PROJ", "OPS"]         # your Jira projects: their keys are grouped as tickets
+base_url = "https://jira.example.com"  # optional: PROJ-123 links to <it>/browse/PROJ-123
 
 [window]
 last = "6m"                        # the last 6 months, up to and including today
@@ -112,6 +113,7 @@ Each setting can come from four places; a later one wins:
 | How copies are matched | `scan.dedupe` | `SIJL_DEDUPE` (`key` or `patch-id`) | `--dedupe` |
 | When a fetch is too old | `scan.stale_after` | `SIJL_STALE_AFTER` (`30d`, `6w`, `6m`, `1y`) | — |
 | Your Jira projects | `jira.projects` | `SIJL_JIRA_PROJECTS` (comma-separated) | `--jira-project` (repeatable) |
+| Your Jira's address | `jira.base_url` | `SIJL_JIRA_BASE_URL` (`https://…`) | — |
 | First day | `window.since` | `SIJL_SINCE` | `--since` |
 | Last day | `window.until` | `SIJL_UNTIL` | `--until` |
 | The last N days, weeks, months or years | `window.last` (`"6m"`) | `SIJL_LAST` | `--last` |
@@ -201,6 +203,27 @@ counted as tickets, and *Caveats* say how many there were.
 - On the command line, `--jira-project PROJ --jira-project OPS` **replaces** the list in the
   file for that run, like every other list flag.
 - Empty (the default) means no tickets are counted; the report suggests projects instead.
+
+### Links to your Jira (`jira.base_url`)
+
+Set your Jira's address once, and every ticket of `jira.projects` in *Tickets* and *Highlights*
+links to its page, so a reviewer can click `PROJ-1234`:
+
+```toml
+[jira]
+projects = ["PROJ"]
+base_url = "https://jira.example.com"   # PROJ-1234 links to https://jira.example.com/browse/PROJ-1234
+```
+
+- Sijl only builds the address; it never contacts Jira.
+- Only an `https://` address with a host, and optionally a port and a path (`https://acme.example.com/jira`),
+  is accepted. A user name, a password, a query (`?…`) or a fragment (`#…`) stops the run (exit
+  code 2) with a message naming the setting and where it came from, but not the value, in case
+  it held a password. A last `/` is dropped and the host is written in lower case.
+- Prefixes Sijl only suggests (not in `jira.projects`) are never linked, and the digest keeps
+  plain ids.
+- Also `SIJL_JIRA_BASE_URL`. Empty (the default) means no links: the report is the same as
+  without the setting.
 
 ### Test-suite repositories (`categories.test_suites`)
 

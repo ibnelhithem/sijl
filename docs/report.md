@@ -995,7 +995,10 @@ laptop, so they link to the pull request instead of a commit page.
 ## Tickets
 
 A reviewer thinks in tickets: "what did you do for the new billing flow?". When your commit
-messages mention Jira tickets — `PROJ-1234` — Sijl groups your work by them.
+messages mention Jira tickets — `PROJ-1234` — Sijl groups your work by them. With your Jira's
+address set (`jira.base_url`, see [Configuration](configuration.md#links-to-your-jira-jirabase_url)),
+each ticket of your projects in *Tickets* and *Highlights* links to its Jira page; Sijl never
+contacts Jira.
 
 ### Name your Jira projects once
 
