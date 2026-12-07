@@ -178,7 +178,7 @@ marked. More: [docs/ai.md](docs/ai.md).
 |---|---|
 | `no git repository found` (exit 3) | Nothing under your roots is a repository Sijl can read. Run `sijl repos` to see what it searched and why each folder was skipped; point `roots` at the folder that *contains* your repositories. |
 | The report says "No commits by … were found" | Your emails do not match your commits exactly. Run `sijl identities` with the same period: it lists every address in your commits and what each would add. Copy your own into `emails` — all of them. |
-| `--out … would write into the scanned repository …` (exit 2) | You ran it inside a repository with a relative path. Run it from your home folder, or give the full path the message suggests. |
+| `--out … would write into the repository …` (exit 2) | You ran it inside a repository with a relative path. Run it from your home folder, or give the full path the message suggests. |
 | `sijl: command not found` | Run `uv tool update-shell` and open a new terminal. |
 
 Exit codes: **0** done · **2** a usage or configuration error (the message names the flag or

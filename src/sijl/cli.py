@@ -421,8 +421,8 @@ def report(
     custom = _template(template) if template is not None else None  # before any scan
     summary = _summary(loaded)
     target = out.expanduser() if out is not None else None
-    scanned = places([rc.repo for rc in summary.collection.repos], GitRunner()) if target else []
-    if target is not None:  # never into a scanned repository unless exactly given
+    scanned = places(summary.discovered, GitRunner()) if target else []  # read or not
+    if target is not None:  # never into a repository unless exactly given
         _out(lambda: check_out(target, scanned, cwd=Path.cwd()), target)
     try:
         rendered = render_report(summary, custom, allow_links=allow_template_links)
@@ -583,8 +583,8 @@ def digest_command(
     )  # fmt: skip
     summary = _summary(loaded)
     target = out.expanduser() if out is not None else None
-    scanned = places([rc.repo for rc in summary.collection.repos], GitRunner()) if target else []
-    if target is not None:  # report's --out rules: never into a scanned repository unless
+    scanned = places(summary.discovered, GitRunner()) if target else []  # read or not
+    if target is not None:  # report's --out rules: never into a repository unless
         _out(lambda: check_out(target, scanned, cwd=Path.cwd()), target)  # exactly given
     try:  # everyone in the scanned repositories' history, so their names can be found
         redactor = None if no_redact else digests.redactor_for(summary, git=GitRunner())

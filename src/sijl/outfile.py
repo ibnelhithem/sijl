@@ -1,15 +1,25 @@
-"""Where `report --out` may write, and how it writes.
+"""Where `report --out` and `digest --out` may write, and how they write (ADR 0009).
 
 Sijl never writes into a repository it reads, and the report file is one of the two files it
 writes (the other is the config file, only with `identities --add`, after a yes:
-configedit.py). So `--out` is checked against every scanned repository — its git dir and
-its work trees, the main one and every linked worktree — and the rules are:
+configedit.py). Two sources say where repositories are, and `--out` listens to both:
 
-- **Git's own files** — a git dir (`.git`, a bare repository, the common dir that holds every
-  worktree's own git dir) and the `.git` entry at the top of every work tree (a linked worktree's
-  is a file pointing at its git dir) — are never written to: a report has no business there, and
-  a file there can change what git does, or cut a worktree off from its repository. No file named
-  `.git` is ever written either.
+- **every repository discovery found** (`places()`): its git dir, its main work tree and the
+  linked worktrees git lists, known by identity, whether its history could be read or not (one
+  under *Not scanned*, a missing object say, is still a repository: issue #49);
+- **what is on disk along the path**, whatever discovery found: a folder named `.git` (any
+  spelling) or with git's own layout (a HEAD, and `objects/` and `refs/` or a `commondir` file:
+  a bare repository, a separate git dir) is a git dir; a folder holding a `.git` entry is the top
+  of a work tree. That covers what discovery never opened: a clone inside a work tree, a
+  repository outside every root or under a pruned folder, one git refused to open, a linked
+  worktree moved with `mv`.
+
+The rules:
+
+- **Git's own files** — every git dir, and the `.git` entry at the top of every found work tree
+  (a linked worktree's is a file pointing at its git dir) — are never written to: a report has no
+  business there, and a file there can change what git does, or cut a worktree off from its
+  repository. No file named `.git` is ever written either.
 - **A work tree** is written to only when the path is **exactly given**: written in full on the
   command line — absolute, or from `~` — with **no symbolic link anywhere on the way**, the file
   itself included. A relative path (the folder the command runs in decided where it lands), a
@@ -18,9 +28,10 @@ its work trees, the main one and every linked worktree — and the rules are:
 
 How it is decided and written: the folder the file goes into is **opened
 one component at a time with `O_NOFOLLOW`**, from `/` down, so no link is followed unnoticed; each
-folder opened is identified by `(st_dev, st_ino)` and compared with the scanned repositories'
+folder opened is identified by `(st_dev, st_ino)` and compared with the found repositories'
 folders by identity, never by spelling — on a case-insensitive file system `.GIT` is `.git`, and
-a name may come in another Unicode normalisation. The file is then written **into that opened
+a name may come in another Unicode normalisation — and looked at with five `lstat`s inside it
+(`_looked_at()`: nothing read, no link followed). The file is then written **into that opened
 folder**: a new temporary file (`O_CREAT | O_EXCL | O_NOFOLLOW`, mode 0600 while written, 0644
 when done, flushed to disk) moved over the name with `os.replace()` — which replaces a link or a
 hard link instead of writing through it. The CLI checks before rendering (`check()`, so a refusal
@@ -52,8 +63,8 @@ class OutRefused(Exception):
 
 @dataclass(frozen=True)
 class Place:
-    """A scanned repository, as `--out` sees it: its name and paths (for messages) and the
-    identities of its work trees and of git's own files."""
+    """A repository discovery found, as `--out` sees it: its name and paths (for messages) and
+    the identities of its work trees and of git's own files."""
 
     name: str
     work_trees: tuple[Path, ...]  # the main worktree (none for a bare repository) and linked ones
@@ -71,7 +82,10 @@ def _identity(path: Path, *, follow: bool = True) -> Identity | None:
 
 
 def places(repos: Sequence[Repo], git: GitRunner) -> list[Place]:
-    """Every scanned repository's work trees and git's own files, by path and by identity."""
+    """Each repository's work trees and git's own files, by path and by identity: give every
+    repository discovery found (`Report.discovered`), not only the ones whose history was read.
+    Only git's worktree list is asked for; a repository that cannot answer still counts with its
+    main work tree and its git dir."""
     found = []
     for repo in repos:
         trees = [] if repo.bare else [repo.path]
@@ -93,18 +107,29 @@ def places(repos: Sequence[Repo], git: GitRunner) -> list[Place]:
     return found
 
 
+@dataclass(frozen=True)
+class _Folder:
+    """A folder `_walk()` opened, and what is on disk there: whatever discovery found, a folder
+    with git's own layout is a git dir, and one holding a `.git` entry is a work tree's top."""
+
+    identity: Identity
+    path: Path  # as walked from `/`, for messages
+    git_dir: bool  # named `.git` (any spelling), or HEAD, objects/ and refs/ in it
+    work_tree: bool  # it holds a `.git` entry: a folder, a file or a link
+
+
 class _Link(Exception):
     """A component of the path is a symbolic link; `opened` are the folders before it."""
 
-    def __init__(self, opened: list[Identity]) -> None:
+    def __init__(self, opened: list[_Folder]) -> None:
         self.opened = opened
 
 
-def _walk(folder: Path) -> tuple[int, list[Identity]]:
+def _walk(folder: Path) -> tuple[int, list[_Folder]]:
     """`folder` (absolute) opened from `/` down, one component at a time, never through a link:
-    its file descriptor, and the identity of every folder on the way, itself included."""
+    its file descriptor, and every folder on the way, itself included."""
     fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
-    opened = [_fd_identity(fd)]
+    opened = [_looked_at(fd, Path("/"))]
     try:
         for part in folder.parts[1:]:
             try:
@@ -115,11 +140,40 @@ def _walk(folder: Path) -> tuple[int, list[Identity]]:
                 raise
             os.close(fd)
             fd = nxt
-            opened.append(_fd_identity(fd))
+            opened.append(_looked_at(fd, opened[-1].path / part))
     except BaseException:
         os.close(fd)
         raise
     return fd, opened
+
+
+def _looked_at(fd: int, path: Path) -> _Folder:
+    """What the open folder `fd` is: five `lstat`s inside it, nothing read, no link followed.
+
+    A git dir as git's own test (`is_git_directory()`) finds one: a HEAD that is not a folder,
+    and either `objects` and `refs` — folders, or links, which git follows — or a `commondir`
+    file, which sends git to another git dir for them (a linked worktree's own git dir)."""
+    head, objects, refs, common, dot_git = (
+        _mode(fd, n) for n in ("HEAD", "objects", "refs", "commondir", ".git")
+    )
+    layout = (
+        head is not None and not stat.S_ISDIR(head)
+        and ((_folder_or_link(objects) and _folder_or_link(refs))
+             or (common is not None and stat.S_ISREG(common)))
+    )  # fmt: skip
+    named = path.name.casefold() == ".git"  # any spelling: `.GIT` is `.git` on macOS
+    return _Folder(_fd_identity(fd), path, named or layout, dot_git is not None)
+
+
+def _folder_or_link(mode: int | None) -> bool:
+    return mode is not None and (stat.S_ISDIR(mode) or stat.S_ISLNK(mode))
+
+
+def _mode(fd: int, name: str) -> int | None:
+    try:
+        return os.lstat(name, dir_fd=fd).st_mode
+    except OSError:
+        return None
 
 
 def open_folder(folder: Path) -> tuple[int, list[Identity]]:
@@ -129,9 +183,10 @@ def open_folder(folder: Path) -> tuple[int, list[Identity]]:
     way (one swapped in since the path was resolved) raises OSError(ELOOP). The caller closes
     the descriptor."""
     try:
-        return _walk(folder)
+        fd, opened = _walk(folder)
     except _Link:
         raise OSError(errno.ELOOP, "a symbolic link is on the way", str(folder)) from None
+    return fd, [f.identity for f in opened]
 
 
 def _fd_identity(fd: int) -> Identity:
@@ -162,21 +217,19 @@ def _decide(given: Path, places: Sequence[Place], *, cwd: Path) -> tuple[int, st
     try:
         fd, opened = _walk(typed.parent)
     except _Link as link:
-        inside = next((trees[i] for i in link.opened if i in trees), None)
-        if inside is not None:  # a link inside the repository: it decides where the file lands
+        _git_s_own(given, link.opened, own)
+        inside = _inside(link.opened, trees)
+        if inside is not None:  # a link inside a work tree: the repository decides where it lands
             raise OutRefused(_into(given, inside, real)) from None
         via_link = True
-        fd, opened = _walk(real.parent)  # where the links lead, itself opened without links
+        try:  # where the links lead, itself opened without links
+            fd, opened = _walk(real.parent)
+        except _Link:  # a loop: realpath() leaves it in place
+            raise OSError(errno.ELOOP, "a symbolic link loop is on the way") from None
     try:
         entry = os.lstat(name, dir_fd=fd) if _exists(fd, name) else None
-        ids = [*opened, *([(entry.st_dev, entry.st_ino)] if entry is not None else [])]
-        mine = next((own[i] for i in ids if i in own), None)
-        if mine is not None:
-            raise OutRefused(
-                f"--out {given} is in git's own files of the scanned repository {mine.name}: "
-                "Sijl never writes there"
-            )
-        inside = next((trees[i] for i in opened if i in trees), None)
+        _git_s_own(given, opened, own, entry=(entry.st_dev, entry.st_ino) if entry else None)
+        inside = _inside(opened, trees)
         linked = via_link or (entry is not None and stat.S_ISLNK(entry.st_mode))
         if inside is not None and (not given.is_absolute() or linked):
             raise OutRefused(_into(given, inside, real))
@@ -184,6 +237,35 @@ def _decide(given: Path, places: Sequence[Place], *, cwd: Path) -> tuple[int, st
         os.close(fd)
         raise
     return fd, name
+
+
+def _git_s_own(
+    given: Path, opened: list[_Folder], own: dict[Identity, Place], *, entry: Identity | None = None
+) -> None:
+    """Refuse a path through any git dir: a found repository's (by identity, the file already
+    there included: a linked worktree's `.git` file), or any folder named `.git` or with git's
+    layout, whichever repository it belongs to."""
+    ids = [*(f.identity for f in opened), *([entry] if entry is not None else [])]
+    mine = next((own[i] for i in ids if i in own), None)
+    if mine is not None:
+        raise OutRefused(
+            f"--out {given} is in git's own files of the repository {mine.name}: "
+            "Sijl never writes there"
+        )
+    git_dir = next((f for f in opened if f.git_dir), None)
+    if git_dir is not None:
+        raise OutRefused(
+            f"--out {given} is in git's own files ({git_dir.path}): Sijl never writes there"
+        )
+
+
+def _inside(opened: list[_Folder], trees: dict[Identity, Place]) -> Place | Path | None:
+    """The work tree the folders lead into: a found repository's (its Place), else the nearest
+    folder holding a `.git` entry (its path), else None."""
+    found = next((trees[f.identity] for f in opened if f.identity in trees), None)
+    if found is not None:
+        return found
+    return next((f.path for f in reversed(opened) if f.work_tree), None)
 
 
 def _exists(fd: int, name: str) -> bool:
@@ -194,12 +276,15 @@ def _exists(fd: int, name: str) -> bool:
     return True
 
 
-def _into(given: Path, place: Place, real: Path) -> str:
-    where = f" ({place.work_trees[0]})" if place.work_trees else ""
+def _into(given: Path, inside: Place | Path, real: Path) -> str:
+    if isinstance(inside, Place):
+        where = inside.name + (f" ({inside.work_trees[0]})" if inside.work_trees else "")
+    else:
+        where = f"at {inside}"
     return (
-        f"--out {given} would write into the scanned repository {place.name}{where}, and "
-        "Sijl does not write into a repository it reads unless you give the file's full "
-        f"path, with no symbolic link on the way: --out {real}"
+        f"--out {given} would write into the repository {where}, and Sijl does not write into "
+        "a repository unless you give the file's full path, with no symbolic link on the way: "
+        f"--out {real}"
     )
 
 

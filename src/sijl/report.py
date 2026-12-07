@@ -132,6 +132,8 @@ class Report:
     refreshed: tuple[tuple[Repo, Refreshed], ...] = ()  # each repository read: its remote's age
     jira_base_url: str = ""  # jira.base_url, checked (tickets.jira_base_url): "" means no links
     stale_after: str = "30d"  # scan.stale_after: an older refresh is named in Caveats
+    # every repository discovery found, its history read or not: `--out` writes into none (#49)
+    discovered: tuple[Repo, ...] = ()
 
     @property
     def total(self) -> int:
@@ -263,6 +265,7 @@ def build_report(
         refreshed=tuple((rc.repo, refreshed(git, rc.repo)) for rc in collection.repos),
         stale_after=stale_after,
         jira_base_url=_jira_base_url(jira_base_url),
+        discovered=tuple(found.repos),
     )
 
 

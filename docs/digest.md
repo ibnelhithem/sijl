@@ -173,7 +173,7 @@ digest's header does, and counts every key-like id as such.
 | Option | What it does |
 |---|---|
 | `--with-prompt` | Starts the file with the instructions for the AI. |
-| `--out FILE` | Writes the digest to `FILE` instead of the screen — never inside a repository Sijl reads unless you give that exact, full path, and never into git's own files (the report's rule). Run it from outside your repositories, or give a path such as `~/digest.txt`. |
+| `--out FILE` | Writes the digest to `FILE` instead of the screen — never inside a repository (one Sijl finds, read or not, or any folder holding a `.git`) unless you give that exact, full path, and never into git's own files (the report's rule). Run it from outside your repositories, or give a path such as `~/digest.txt`. |
 | `--max-chars N` | Writes at most `N` characters, instructions included (see below). |
 | `--no-redact` | Keeps colleagues' names and email addresses as written. |
 | period, `--root`, `--repo`, `--author-email`, `--jira-project`, `--include-worktrees`, `--dedupe`, `--config` | The same as for `sijl report`, with the same defaults from your configuration file ([Configuration](configuration.md)). |

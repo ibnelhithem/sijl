@@ -18,6 +18,10 @@ New entries go under **[Unreleased]**; a release moves them under the new versio
 - The report's *Caveats* says how long ago the remote branches it read were last refreshed (`git fetch`), and names the clones not refreshed within `scan.stale_after` (30 days by default) or with no fetch recorded: merges and pushes made since are missing until you fetch there. `sijl repos` shows each repository's last refresh, and its `--json` gains `remote_refreshed` and `remote_refreshed_unknown`. Sijl still never fetches.
 - `sijl identities --add ADDRESS` adds your addresses to `identity.emails` in your config file. It shows what each one adds to the report and the change to the file, and writes only after your yes at a terminal, keeping the file's comments and layout. An address marked "not you" is refused, and so is a config file that is a symbolic link or sits inside a repository Sijl reads.
 
+### Fixed
+
+- `report --out` and `digest --out` protected only the repositories whose history Sijl could read: a path into one listed under *Not scanned* (a missing object, say), its `.git` folder included, was written, and so was a path through the `.git` folder of a repository Sijl never found (a clone inside a project, one outside your folders). They now protect every repository Sijl found, never write into a folder named `.git` or laid out as git's own, and treat any folder holding a `.git` as a repository: a relative `--out` there is refused, the full path is written. [docs/report.md](docs/report.md#where---out-writes)
+
 ## [1.0.2] - 2026-10-22
 
 ### Changed
