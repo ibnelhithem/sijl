@@ -1,17 +1,18 @@
 # `outfile.py`: where `--out` may write, and how it writes
 
 User pages: [`docs/report.md`](../../report.md#where---out-writes) and
-[`docs/digest.md`](../../digest.md). Issue #49 (every repository found, read or not). The
-module's docstring states the rules; this page covers how the pieces fit and what a change
-must keep.
+[`docs/digest.md`](../../digest.md). Issue #49 (every repository found, read or not, and what is
+on disk), [ADR 0009](../decisions/0009-out-decides-on-disk-too.md). The module's docstring
+states the rules; this page covers how the pieces fit and what a change must keep.
 
 ## What it does
 
 ```
 places(repos, git)              → [Place]   each repository's work trees and git dirs, by identity
-check(given, places, cwd=…)     → None, or OutRefused   decides, writes nothing
+check(given, places, cwd=…)     → None; OutRefused, or OSError (a missing folder, say)
 write(given, text, places, cwd=…)                       decides again, then writes
 open_folder(folder)             → (fd, identities)      the same walk, for configedit.py
+_looked_at(fd, path)            → _Folder   four lstats in each folder walked: git dir? work tree?
 ```
 
 `cli.report()` and `cli.digest_command()` call `places(summary.discovered, …)` once, only when
@@ -33,14 +34,34 @@ was written; `tests/test_cli_out.py::test_a_repository_that_could_not_be_read_is
 holds the fix for both commands.
 
 `places()` itself only asks git for the linked worktrees (`git worktree list`, which needs no
-commit to be readable), and a `GitError` there is ignored: a repository that cannot answer still counts with
-its main work tree and its git dir.
+commit to be readable), and a `GitError` there is ignored: a repository that cannot answer still
+counts with its main work tree and its git dir. That call runs only with `--out`, and is bounded
+by git's own timeout (10 s); a repository where git hangs pays it once more after collection's,
+and its linked worktrees are then known only by what is on disk (next section).
 
-**Known limit:** a folder discovery could not open as a repository at all (git refused it,
-say for another user's ownership; a `.git` file pointing nowhere; a `.git` folder git cannot
-open) gives no `Repo`, only a `Skipped` path, so it has no `Place`. A file named `.git` is still
-never written, whatever the folder; anything else in such a folder follows the rule for a
-folder outside every repository.
+### What is on disk, whatever discovery found (ADR 0009)
+
+Discovery cannot know every repository a path may lead into: a clone inside a work tree
+(discovery never searches inside a repository), one under a pruned folder or outside every root, one git
+refused to open (another user's, a corrupt HEAD, a hollow `.git`, a `.git` file pointing
+nowhere: a `Skipped`, no `Repo`), a linked worktree moved with `mv` (git still lists its old
+path). So `_walk()` also looks into every folder it opens (`_looked_at()`, four `lstat`s, nothing
+read, no link followed):
+
+- **a git dir**: named `.git` in any spelling, or git's own layout — a HEAD that is not a
+  folder, and `objects` and `refs` folders (git's `is_git_directory()`): a bare repository, a
+  separate git dir. Nothing under one is written.
+- **a work tree's top**: it holds a `.git` entry (folder, file or link). The nearest one above
+  the file decides: a relative path or a link there is refused, the exact path is written.
+
+Both are checked on the folders opened before a link too (`_Link.opened`), and the found
+repositories' identities are checked first, so their messages name them. A home folder that
+holds a `.git` (a settings repository) makes every relative path under it "inside a
+repository": the docs say to give a full path.
+
+**What is still not seen:** a git dir that has none of git's layout and is not named `.git`
+(git cannot use it either), and a work tree with no `.git` entry at all (one used only through
+`GIT_DIR`): nothing on disk says it is a repository.
 
 ### Identities, never spellings
 
@@ -48,7 +69,8 @@ A `Place` holds `(st_dev, st_ino)` of each work tree, each git dir and each work
 entry (`lstat`: a linked worktree's `.git` is a file). The path to write is compared by what
 the file system says each folder **is**: on a case-insensitive file system `.GIT` is `.git`,
 and a name can come in another Unicode normalisation, so comparing strings would miss both.
-`Place.work_trees` and `git_dirs` (real paths) are kept only for messages.
+`Place.work_trees[0]` names the repository's folder in messages (`_into()`); `git_dirs` is
+kept beside it but never shown.
 
 ### Decided on the folders it opened
 
@@ -73,6 +95,9 @@ than writing through it.
 - **A new command with `--out`** (the planned `sijl ask --preview-file`, #3) builds its places
   from every repository discovered, never from the ones read.
 - **`check()` before any expensive work**, `write()` with the same places at the end.
-- **No path string comparison** for "inside a repository": identities only.
+- **No path string comparison** for "inside a repository": identities and what `lstat` sees in
+  each opened folder; the only name compared is `.git`, case-folded.
+- **Both sources**: the found repositories (by identity) and what is on disk (`_looked_at()`).
+  Dropping the second reopens every case ADR 0009 lists.
 - The messages name the full path to give instead (`_into()`), never a guess at what the user
   meant.

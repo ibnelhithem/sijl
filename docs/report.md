@@ -281,25 +281,30 @@ A template is a text file with placeholders, in the Jinja2 template language. A 
 ## Where `--out` writes
 
 Sijl never changes the repositories it reads, and the report file is the one thing it
-writes. So before writing, it checks where `--out` would put the file:
+writes. So before writing, it checks where `--out` would put the file. A **repository** here is
+any repository Sijl found under your folders or through `--repo` — whether its history could be
+read or not: one listed under *Not scanned* is still a repository — and also any folder that
+holds a `.git`, found or not: a clone inside a project, a project outside your folders, one git
+refused to open.
 
-- **Outside every repository it found** — written, as always.
-- **Inside a repository it found** — written only when you **name the file exactly**: the full
+- **Outside every repository** — written, as always.
+- **Inside a repository** — written only when you **name the file exactly**: the full
   path (`/Users/you/code/work/app/reports/review.md`, or from `~`), with no shortcut (symbolic link)
   anywhere on the way — the file itself included. A short name such as `--out review.md` typed
   while you stand inside a project is refused, because the folder you happened to be in decided
   where a personal report would land — one `git add` away from being shared. So is a path through
   a shortcut a repository contains: a project could ship `reports/review.md` as a shortcut to
   another project's hidden git hooks. The message gives the full path to use if you meant it.
-- **Into git's own files** — a repository's `.git` folder (however it is capitalised), or the
-  `.git` file of one of its extra worktrees — never.
+- **Into git's own files** — never: no folder named `.git` (however it is capitalised), no folder
+  laid out as git's own (a bare repository such as `mirror.git`), and no `.git` file of an extra
+  worktree, whichever repository they belong to.
 - **Safely, always**: the report is written to a new file and then put in place, so an existing
   shortcut or "hard link" at that name is replaced rather than written through, and nothing that
   changes on disk while the report is being made can redirect it.
 
-"Found" means every repository under your folders, whether its history could be read or not:
-one listed under *Not scanned* (a missing object, a git command that timed out) is still a
-repository, and its git hooks still run, so the same rules apply to it.
+If your home folder itself holds a `.git` (some people keep their settings files in git that
+way), everything under it is inside a repository: give `--out` a full path, such as
+`--out ~/review.md`.
 
 A refused `--out` exits with code 2 and writes nothing.
 
@@ -1201,9 +1206,9 @@ tests count as features are `categories.test_suites`.
   other files or run code, prints text from your repositories only in its safe form, writes no
   link or address of its own unless you allow it, and is always followed by Sijl's Caveats
   and footer. It is still code: use templates you trust.
-- **`--out` never writes into a repository Sijl found** (read or not) unless you give the
-  file's full path with no symbolic link on the way, never into git's own files, and never
-  through a link.
+- **`--out` never writes into a repository** (one Sijl found, read or not, or any folder holding
+  a `.git`) unless you give the file's full path with no symbolic link on the way, never into
+  git's own files, and never through a link.
 - The figures are **evidence of activity, not a performance score** — the report says so.
 
 ## Related

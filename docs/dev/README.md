@@ -16,7 +16,8 @@ For people changing Sijl's code. User-facing docs live one level up in [`docs/`]
     ([ADR 0007](decisions/0007-versioned-template-fields.md));
   - [`tickets.py`](code/tickets.md): the links to Jira
     ([ADR 0008](decisions/0008-jira-ticket-links.md));
-  - [`outfile.py`](code/outfile.md): where `--out` may write.
+  - [`outfile.py`](code/outfile.md): where `--out` may write
+    ([ADR 0009](decisions/0009-out-decides-on-disk-too.md)).
 
 ## How Sijl fits together
 
