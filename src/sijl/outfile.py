@@ -2,8 +2,10 @@
 
 Sijl never writes into a repository it reads, and the report file is one of the two files it
 writes (the other is the config file, only with `identities --add`, after a yes:
-configedit.py). So `--out` is checked against every scanned repository — its git dir and
-its work trees, the main one and every linked worktree — and the rules are:
+configedit.py). So `--out` is checked against every repository discovery found — its git dir
+and its work trees, the main one and every linked worktree — whether its history could be read
+or not: one listed under *Not scanned* (a missing object, a timeout) is still a repository, and
+its hooks still run (issue #49). The rules are:
 
 - **Git's own files** — a git dir (`.git`, a bare repository, the common dir that holds every
   worktree's own git dir) and the `.git` entry at the top of every work tree (a linked worktree's
@@ -52,8 +54,8 @@ class OutRefused(Exception):
 
 @dataclass(frozen=True)
 class Place:
-    """A scanned repository, as `--out` sees it: its name and paths (for messages) and the
-    identities of its work trees and of git's own files."""
+    """A repository discovery found, as `--out` sees it: its name and paths (for messages) and
+    the identities of its work trees and of git's own files."""
 
     name: str
     work_trees: tuple[Path, ...]  # the main worktree (none for a bare repository) and linked ones
@@ -71,7 +73,10 @@ def _identity(path: Path, *, follow: bool = True) -> Identity | None:
 
 
 def places(repos: Sequence[Repo], git: GitRunner) -> list[Place]:
-    """Every scanned repository's work trees and git's own files, by path and by identity."""
+    """Each repository's work trees and git's own files, by path and by identity: give every
+    repository discovery found (`Report.discovered`), not only the ones whose history was read.
+    Only git's worktree list is asked for; a repository that cannot answer still counts with its
+    main work tree and its git dir."""
     found = []
     for repo in repos:
         trees = [] if repo.bare else [repo.path]

@@ -57,6 +57,41 @@ def test_a_git_folder_is_never_written_even_by_its_exact_path(make_repo, tmp_pat
     assert not (repo.path / ".git" / "review.md").exists()
 
 
+def broken_repo(tmp_path: Path) -> RepoBuilder:
+    """A repository discovery finds but whose history cannot be read (a missing object): it is
+    listed under *Not scanned*."""
+    broken = RepoBuilder(tmp_path / "repos" / "broken")
+    sha = broken.commit("feat: mine", at="2026-05-04T10:00:00+02:00")
+    (broken.path / ".git" / "objects" / sha[:2] / sha[2:]).unlink()
+    return broken
+
+
+@pytest.mark.parametrize("command", ["report", "digest"])
+def test_a_repository_that_could_not_be_read_is_still_never_written_into(
+    command, make_repo, tmp_path, monkeypatch
+) -> None:
+    """Issue #49: `--out` protects every repository discovery found, read or not."""
+    app_repo(make_repo)
+    broken = broken_repo(tmp_path)
+    where = ["--root", str(tmp_path / "repos"), "--author-email", ME.email, *PERIOD_ARGS]
+    listed = runner.invoke(app, ["report", *where])  # both commands discover the same way
+    assert listed.exit_code == 0, listed.output
+    assert "broken" in listed.stdout.split("Not scanned", 1)[1]  # found, its history not read
+    args = [command, *where]
+
+    hook = broken.path / ".git" / "hooks" / "pre-commit"
+    result = runner.invoke(app, [*args, "--out", str(hook)])
+    assert result.exit_code == 2, result.output
+    assert "is in git's own files of the scanned repository broken" in result.stderr
+    assert not hook.exists()
+
+    monkeypatch.chdir(broken.path)
+    result = runner.invoke(app, [*args, "--out", "review.md"])
+    assert result.exit_code == 2, result.output
+    assert "would write into the scanned repository broken" in result.stderr
+    assert not (broken.path / "review.md").exists()
+
+
 def test_a_link_into_a_scanned_repository_is_refused(make_repo, tmp_path) -> None:
     repo = app_repo(make_repo)
     (repo.path / "docs").mkdir()
