@@ -42,7 +42,7 @@ BUDGET_SPENT = (
     f"{ALIAS_SECONDS:g} s in all, per run"
 )
 
-# `\A`: these three are only ever matched at the start of a text, and say so — unanchored, a
+# `\A`: these two are only ever matched at the start of a text, and say so — unanchored, a
 # `search` would restart at every position of a long run of letters, which is quadratic (the
 # regex guard, tests/test_regex_budget.py). `_AUTHORITY` is matched from a position: no `\A`.
 _SCHEME = re.compile(r"\A([A-Za-z][A-Za-z0-9+.-]*)://")
@@ -52,10 +52,8 @@ _DRIVE = re.compile(r"[A-Za-z]:[\\/]")
 _SEGMENT = PATH_SEGMENT  # a group, project or owner name (and `~user` on ssh), no more
 _PORT = re.compile(r"[0-9]{1,5}")
 _SHA = re.compile(r"[0-9a-f]{7,64}")  # SHA-1 or SHA-256, full or abbreviated, as git prints it
-_TICKET_KEY = re.compile(r"\A[A-Z][A-Z0-9_]*-[1-9][0-9]*")  # `\A`: see `_SCHEME`
 # One git call lists every remote's URL and tells whether any `url.<base>.insteadOf` rule exists.
 _REMOTES_AND_REWRITES = r"^(remote\..*\.url|url\..*\.insteadof)$"
-_HTTPS_BASE = re.compile(r"https://([^/:?#@]+)(?::([0-9]{1,5}))?((?:/[A-Za-z0-9_.~+-]+)*)/?")
 
 
 class NotAWebRemote(ValueError):
@@ -214,21 +212,6 @@ def web_repo(forge: str, host: str, url: RemoteURL) -> WebRepo:
         raise NotAWebRemote(UNREADABLE)
     port = url.port if url.transport == "https" and url.port not in (None, 443) else None
     return WebRepo(forge, host.lower(), url.path, port)
-
-
-def ticket_url(base: str, key: str) -> str:
-    """`<base>/browse/<KEY>` — a Jira ticket. `base` must be a plain `https://host[:port][/path]`
-    address (no user, query or fragment) and `key` a ticket key such as `PROJ-42`."""
-    match = _HTTPS_BASE.fullmatch(base)
-    if not match or not HOST_NAME.fullmatch(match.group(1)):
-        raise ValueError("a ticket link needs a plain https:// address")
-    host, port, path = match.group(1).lower(), match.group(2), match.group(3)
-    if (port and not 0 < int(port) < 65536) or any(p in (".", "..") for p in path.split("/")):
-        raise ValueError("a ticket link needs a plain https:// address")
-    if not _TICKET_KEY.fullmatch(key):
-        raise ValueError("not a ticket key")
-    where = f"{host}:{port}" if port else host
-    return f"https://{where}{path}/browse/{key}"
 
 
 class HostResolver:

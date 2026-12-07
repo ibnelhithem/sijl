@@ -20,6 +20,8 @@ import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
+from sijl.models import HOST_NAME
+
 # Prefixes written like a project key that are standards, encodings, hashes and other well-known
 # names with a number — never a Jira project (`jira.projects` refuses them too).
 STANDARDS = frozenset({
@@ -234,3 +236,47 @@ def ticket_finder(projects: Iterable[str]) -> Callable[[str], frozenset[str]]:
         return frozenset(key for key in found.keys if key.rpartition("-")[0] in allowed)
 
     return tickets_of
+
+
+# ------------------------------------------------------------------------- jira.base_url (#2)
+
+BASE_URL_RULE = (
+    "must be a plain https:// address — a host name, then an optional port and path of letters, "
+    "digits and . _ ~ - — with no user name, password, query or fragment, like "
+    "https://jira.example.com"
+)
+_PORT = re.compile(r"[0-9]{1,5}")  # what `report._LINK` takes: more digits would drop the links
+_PATH = re.compile(r"(?:/[A-Za-z0-9._~-]+)*")  # unreserved characters only: no `%`, `+` or `;`
+_KEY_SHAPE = re.compile(rf"\A{_KEY}\Z")  # `\A`: `search` must not restart at every letter
+
+
+def jira_base_url(text: str) -> str:
+    """`jira.base_url` checked and kept as links are built from it: `https://`, a host name, an
+    optional port and a path of plain segments (never `.` or `..`), the host lower-cased and one
+    last `/` dropped; "" when unset. It is a strict part of what `report._LINK` takes, so every
+    ticket's link is kept. Anything else raises ValueError with BASE_URL_RULE, which never
+    repeats the value: it may hold a password."""
+    raw = text.strip()
+    if not raw:
+        return ""
+    if not raw.isascii() or not raw.startswith("https://"):
+        raise ValueError(BASE_URL_RULE)  # ASCII first: `"\u212a".lower()` is an ASCII "k"
+    host, slash, rest = raw.removeprefix("https://").partition("/")
+    name, colon, port = host.partition(":")
+    path = slash + rest.removesuffix("/") if rest else ""
+    if not HOST_NAME.fullmatch(name) or not _PATH.fullmatch(path):
+        raise ValueError(BASE_URL_RULE)  # `@`, `?`, `#`, `\`, spaces and controls fit neither
+    if colon and not (_PORT.fullmatch(port) and 0 < int(port) < 65536):
+        raise ValueError(BASE_URL_RULE)
+    if any(segment in (".", "..") for segment in path.split("/")):
+        raise ValueError(BASE_URL_RULE)  # a browser would resolve them to another page
+    return f"https://{name.lower()}{colon}{port}{path}"
+
+
+def ticket_url(base_url: str, key: str) -> str:
+    """The ticket's page: `<base_url>/browse/PROJ-123`, `base_url` as `jira_base_url()` keeps
+    it. Only a key of the shape the finder reads is put in a link; anything else is a bug and
+    raises ValueError."""
+    if not _KEY_SHAPE.fullmatch(key):
+        raise ValueError("not a ticket key")
+    return f"{base_url}/browse/{key}"

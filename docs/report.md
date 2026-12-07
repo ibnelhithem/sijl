@@ -249,8 +249,9 @@ A template is a text file with placeholders, in the Jinja2 template language. A 
   "evidence, not a performance score" footer **after** your template, always — a template cannot
   print, move or hide them (using `caveats` or `footer` stops the command and says so).
 - **No links of its own — unless you allow them.** A template's output may contain the links
-  Sijl itself makes (to your commits, merge requests, pull requests and projects) and nothing
-  else of that kind: no other link, picture, web or e-mail address — even written as plain text
+  Sijl itself makes (to your commits, merge requests, pull requests and projects, and to your
+  tickets' Jira pages when [`jira.base_url`](configuration.md#links-to-your-jira-jirabase_url)
+  is set) and nothing else of that kind: no other link, picture, web or e-mail address — even written as plain text
   or inside `code`, since GitHub and GitLab turn plain addresses into links — and no HTML or HTML
   comment. A template that writes one is stopped (exit code 2) with its line, before anything is
   written: a picture's address could otherwise send your names and subjects to whoever runs that
@@ -995,7 +996,10 @@ laptop, so they link to the pull request instead of a commit page.
 ## Tickets
 
 A reviewer thinks in tickets: "what did you do for the new billing flow?". When your commit
-messages mention Jira tickets — `PROJ-1234` — Sijl groups your work by them.
+messages mention Jira tickets — `PROJ-1234` — Sijl groups your work by them. With your Jira's
+address set (`jira.base_url`, see [Configuration](configuration.md#links-to-your-jira-jirabase_url)),
+each ticket of your projects in *Tickets* and *Highlights* links to its Jira page; Sijl never
+contacts Jira.
 
 ### Name your Jira projects once
 

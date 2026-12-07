@@ -26,7 +26,7 @@ from pathlib import Path
 from sijl.ai import ANSWER_LIMIT, ANSWER_LIMITS, DEFAULT_MODEL
 from sijl.models import DEDUPE_MODES, HOST_NAME
 from sijl.refreshed import parse_stale_after
-from sijl.tickets import PROJECT, STANDARDS
+from sijl.tickets import PROJECT, STANDARDS, jira_base_url
 from sijl.window import (
     COUNTING_RULE,
     NoPeriod,
@@ -134,6 +134,14 @@ SETTINGS = (
         "SIJL_JIRA_PROJECTS",
         "--jira-project",
         "Your Jira project keys, like PROJ: only their keys count as tickets (none: suggestions)",
+    ),
+    Setting(
+        "jira.base_url",
+        "jira_base_url",
+        "str",
+        "SIJL_JIRA_BASE_URL",
+        "",
+        "Your Jira's https address: your tickets link to <it>/browse/PROJ-123 (default: no links)",
     ),
     Setting(
         "categories.test_suites",
@@ -265,6 +273,7 @@ _PARSE = {
     "until": parse_day,
     "last": parse_last,
     "stale_after": parse_stale_after,  # a length, written as --last is
+    "jira_base_url": jira_base_url,  # https only; the message never repeats the value
     "quarter": parse_quarter,
     "half": parse_half,
     "year": check_year,
@@ -312,6 +321,7 @@ class Settings:
     dedupe: str = "key"
     stale_after: str = "30d"  # scan.stale_after: a remote fetched longer ago is named
     jira_projects: tuple[str, ...] = ()  # project keys as Jira writes them: "PROJ"
+    jira_base_url: str = ""  # jira.base_url: your tickets link to <it>/browse/KEY when set
     test_suites: tuple[str, ...] = ()  # repository folder names, besides *-tests and *-test
     since: str = ""
     until: str = ""

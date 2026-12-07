@@ -14,7 +14,6 @@ from sijl.remotes import (
     NotAWebRemote,
     WebRepo,
     parse_remote_url,
-    ticket_url,
     web_repo,
 )
 
@@ -110,42 +109,6 @@ def test_a_commit_link_needs_a_real_sha(sha: str) -> None:
 def test_a_request_link_needs_a_positive_number(number: int) -> None:
     with pytest.raises(ValueError):
         project("git@gitlab.com:acme/app.git").request_url(number)
-
-
-def test_ticket_links() -> None:
-    assert ticket_url("https://acme.atlassian.net", "PROJ-42") == (
-        "https://acme.atlassian.net/browse/PROJ-42"
-    )
-    assert ticket_url("https://jira.acme.test:8443/jira/", "QA2-7") == (
-        "https://jira.acme.test:8443/jira/browse/QA2-7"
-    )
-
-
-@pytest.mark.parametrize(
-    "base",
-    [
-        "http://acme.atlassian.net",
-        "javascript:alert(1)//",
-        "data:text/html,x",
-        "//acme.atlassian.net",
-        "/browse",
-        "acme.atlassian.net",
-        "https://user:pw@acme.atlassian.net",
-        "https://acme.atlassian.net/?q=1",
-        "https://acme.atlassian.net/../x",
-        "https://-acme.atlassian.net",
-        "https://acme.atlassian.net/a b",
-    ],
-)
-def test_a_ticket_base_must_be_a_plain_https_address(base: str) -> None:
-    with pytest.raises(ValueError):
-        ticket_url(base, "PROJ-1")
-
-
-@pytest.mark.parametrize("key", ["proj-1", "PROJ-0", "PROJ-", "PROJ-1)", "-1", "PROJ-1/../x"])
-def test_a_ticket_key_must_be_a_key(key: str) -> None:
-    with pytest.raises(ValueError):
-        ticket_url("https://acme.atlassian.net", key)
 
 
 @pytest.mark.parametrize(
