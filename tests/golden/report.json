@@ -1,0 +1,586 @@
+{
+  "areas": [
+    {
+      "area": "ui",
+      "commits": 1
+    }
+  ],
+  "categories": [
+    {
+      "category": "feature",
+      "commits": 3
+    },
+    {
+      "category": "fix",
+      "commits": 3
+    },
+    {
+      "category": "quality",
+      "commits": 1
+    },
+    {
+      "category": "docs",
+      "commits": 1
+    },
+    {
+      "category": "tooling",
+      "commits": 2
+    },
+    {
+      "category": "other",
+      "commits": 3
+    }
+  ],
+  "caveats": [
+    "Commits are counted by author date — the day each was written, in its author's own timezone — from 1 April 2026 to 30 June 2026, both days included; rebasing or pushing a commit later does not move it.",
+    "Scanned 4 repositories under `<tmp>/repos`.",
+    "Not scanned: `<tmp>/repos/notes` — no git repository inside.",
+    "1 folder was not searched, by rule — hidden, dependency and build folders hold tools, not projects: `<tmp>/repos/.cache`.",
+    "3 merge commits you made are not counted as commits: 3 listed under *Delivered*.",
+    "4 commits of yours reached a mainline with no merge request or pull request merge commit — a fast-forward or rebase merge, a squash not made on GitHub's website, a merge made by hand, or a push straight to it. They are counted as commits; which request delivered them cannot be seen in git alone (the GitLab and GitHub APIs can; a future version may ask them).",
+    "2 GitHub squash merges of yours (one-parent commits GitHub committed, the subject ending `(#N)`) are listed under *Delivered* and counted once: 1 was linked to the commits of yours on its branch, which are counted instead of the squash; 1 whose branch commits are gone — none of your commits written since your previous delivery is left unlinked — is counted as code itself, with its lines.",
+    "2 of your commits were linked to a squash merge — 1 by tree (a branch tip with the squash's tree), 1 by subject (the squash's title, or an item GitHub listed in it) — and are marked *delivered via #N*; 2 of them are on no remote branch and are counted, not listed under *Not pushed yet*.",
+    "Lines of a squash merge counted as code are its own change against the commit before it (`git log --numstat`: a renamed file counts what changed in it, a binary file has no lines).",
+    "Who merged a squash merge is not in git — GitHub is its committer, the pull request's author its author — so *Merged by* says *not recorded*.",
+    "1 commit on no remote branch is listed under *Not pushed yet* and left out of the totals.",
+    "The oldest refresh of remote branches (`git fetch`) was today, in app: Sijl reads what the last fetch brought, and never fetches.",
+    "No remote-tracking branches in tools: commits there are counted, but whether they were pushed cannot be checked.",
+    "1 rebased or cherry-picked copy of a commit (same author, author time and subject) is not counted again; the copies' SHAs are listed beside the one kept, the best-pushed.",
+    "3 pull requests are linked to the only GitHub project whose branches hold their merge — site (3). In a fork synced from its upstream, a pull request's number may belong to the upstream project instead; only the GitHub API can tell.",
+    "Kind *other* holds 2 commits without a conventional prefix (`type: …`) and 1 commit whose prefix is not a standard kind: ui (1).",
+    "1 commit names keys of projects not in `jira.projects` — QC (1) — which are not counted as tickets.",
+    "1 commit mentions ids that only look like ticket keys — standards, versions or parts of longer ids — and are never counted as tickets: UTF-8 (1).",
+    "History is read from local branches, remote-tracking branches, tags and the main checkout's HEAD; stash entries, notes and other refs are never read.",
+    "Commits that exist only in a detached linked worktree are left out (`--include-worktrees` adds them).",
+    "A commit's SHA links to the GitHub or GitLab project of the first remote whose branches hold it (`origin` first); commits on no remote branch, and the SHAs of copies, are not linked.",
+    "Deliveries are merge requests (GitLab: `See merge request …!N`) and pull requests (GitHub: `Merge pull request #N`) merged into a mainline — a remote's default branch — or, for a merge request, into another long-lived branch (`main`, `master`, `develop`, `release/…`) whose merge commit has since reached a mainline, dated by the merge commit's author date: yours when they merged a commit you wrote, whoever merged them; merged for others when you merged them and wrote none of their commits. Back-merges (a long-lived branch merged into another) and sync merges are never deliveries. A merge request links to the GitLab project its merge commit names, a pull request to the one GitHub project holding it. A GitHub squash merge — a one-parent commit GitHub committed, its subject ending `(#N)` — is a pull request too, dated by its own author date, and so is a merge commit GitHub committed with that subject; a subject ending `(#N)` in any other commit is just an issue reference."
+  ],
+  "deliveries": [
+    {
+      "branch": null,
+      "commits": 1,
+      "forge": "github",
+      "lines": {
+        "added": 1,
+        "binary": 0,
+        "removed": 0
+      },
+      "merge_sha": "fd1136bd414ea265066e0af7a08ced40b3be9a0d",
+      "merged_at": "2026-05-19T10:00:00+02:00",
+      "merged_by": null,
+      "merged_on": "2026-05-19",
+      "number": 14,
+      "path": "<tmp>/repos/site",
+      "ref": "#14",
+      "repository": "site",
+      "role": "author",
+      "squash": "promoted",
+      "tickets": [],
+      "title": "Fix a broken link",
+      "url": "https://github.com/alexgh/site/pull/14",
+      "your_commits": 1,
+      "yours": true
+    },
+    {
+      "branch": null,
+      "commits": 2,
+      "forge": "github",
+      "lines": null,
+      "merge_sha": "b86a29c57835737d18a7f2c55634b79cc26a0d04",
+      "merged_at": "2026-04-22T10:00:00+02:00",
+      "merged_by": null,
+      "merged_on": "2026-04-22",
+      "number": 13,
+      "path": "<tmp>/repos/site",
+      "ref": "#13",
+      "repository": "site",
+      "role": "author",
+      "squash": "linked",
+      "tickets": [],
+      "title": "Search",
+      "url": "https://github.com/alexgh/site/pull/13",
+      "your_commits": 2,
+      "yours": true
+    },
+    {
+      "branch": "fix/typo",
+      "commits": 1,
+      "forge": "github",
+      "lines": null,
+      "merge_sha": "5496ca67b2778c4726416a4178c37970c3524ced",
+      "merged_at": "2026-04-15T10:00:00+02:00",
+      "merged_by": "you",
+      "merged_on": "2026-04-15",
+      "number": 12,
+      "path": "<tmp>/repos/site",
+      "ref": "#12",
+      "repository": "site",
+      "role": "both",
+      "squash": null,
+      "tickets": [],
+      "title": "Fix a typo",
+      "url": "https://github.com/alexgh/site/pull/12",
+      "your_commits": 1,
+      "yours": true
+    },
+    {
+      "branch": "fix/retry",
+      "commits": 1,
+      "forge": "gitlab",
+      "lines": null,
+      "merge_sha": "0bf10fb00163657a0d511cf8a073376221c67e2b",
+      "merged_at": "2026-05-05T10:00:00+02:00",
+      "merged_by": "you",
+      "merged_on": "2026-05-05",
+      "number": 150,
+      "path": "<tmp>/repos/app",
+      "ref": "!150",
+      "repository": "app",
+      "role": "both",
+      "squash": null,
+      "tickets": [],
+      "title": "Retry on 503",
+      "url": "https://gitlab.com/acme/platform/app/-/merge_requests/150",
+      "your_commits": 1,
+      "yours": true
+    },
+    {
+      "branch": "feature/PROJ-12-export",
+      "commits": 2,
+      "forge": "gitlab",
+      "lines": null,
+      "merge_sha": "67222f9a50dca0a462d52a7c6dfa7fbfd28e0d25",
+      "merged_at": "2026-04-08T10:00:00+02:00",
+      "merged_by": "colleague",
+      "merged_on": "2026-04-08",
+      "number": 42,
+      "path": "<tmp>/repos/app",
+      "ref": "!42",
+      "repository": "app",
+      "role": "author",
+      "squash": null,
+      "tickets": [
+        "PROJ-12"
+      ],
+      "title": "Export the report (PROJ-12)",
+      "url": "https://gitlab.com/acme/platform/app/-/merge_requests/42",
+      "your_commits": 2,
+      "yours": true
+    },
+    {
+      "branch": "feature/theirs",
+      "commits": 1,
+      "forge": "gitlab",
+      "lines": null,
+      "merge_sha": "cf2dc45c840bdced0031a9f03bfbe4d7452932f3",
+      "merged_at": "2026-05-07T10:00:00+02:00",
+      "merged_by": "you",
+      "merged_on": "2026-05-07",
+      "number": 151,
+      "path": "<tmp>/repos/app",
+      "ref": "!151",
+      "repository": "app",
+      "role": "merger",
+      "squash": null,
+      "tickets": [],
+      "title": "Their feature",
+      "url": "https://gitlab.com/acme/platform/app/-/merge_requests/151",
+      "your_commits": 0,
+      "yours": false
+    }
+  ],
+  "emails": [
+    "40400001+alexgh@users.noreply.github.com",
+    "alex.example@acme.test"
+  ],
+  "generated_on": "2026-10-08",
+  "kinds": [
+    {
+      "commits": 3,
+      "kind": "feat"
+    },
+    {
+      "commits": 3,
+      "kind": "fix"
+    },
+    {
+      "commits": 1,
+      "kind": "docs"
+    },
+    {
+      "commits": 0,
+      "kind": "style"
+    },
+    {
+      "commits": 0,
+      "kind": "refactor"
+    },
+    {
+      "commits": 0,
+      "kind": "perf"
+    },
+    {
+      "commits": 1,
+      "kind": "test"
+    },
+    {
+      "commits": 1,
+      "kind": "build"
+    },
+    {
+      "commits": 0,
+      "kind": "ci"
+    },
+    {
+      "commits": 1,
+      "kind": "chore"
+    },
+    {
+      "commits": 0,
+      "kind": "revert"
+    },
+    {
+      "commits": 3,
+      "kind": "other"
+    }
+  ],
+  "months": [
+    {
+      "active_days": 5,
+      "commits": 5,
+      "month": "2026-04"
+    },
+    {
+      "active_days": 5,
+      "commits": 5,
+      "month": "2026-05"
+    },
+    {
+      "active_days": 3,
+      "commits": 3,
+      "month": "2026-06"
+    }
+  ],
+  "not_pushed": [
+    {
+      "commits": [
+        {
+          "date": "2026-06-02T10:00:00+02:00",
+          "day": "2026-06-02",
+          "sha": "3a8a2d6ec20becda4f145450d33034f10dc44db2",
+          "subject": "feat: an idea not pushed yet",
+          "where": "local_branch"
+        }
+      ],
+      "name": "app",
+      "path": "<tmp>/repos/app"
+    }
+  ],
+  "not_scanned": [
+    {
+      "path": "<tmp>/repos/notes",
+      "reason": "no git repository inside"
+    }
+  ],
+  "not_searched": [
+    {
+      "path": "<tmp>/repos/.cache",
+      "reason": "hidden folder (tools and settings) — not searched"
+    }
+  ],
+  "period": {
+    "description": "1 April 2026 to 30 June 2026",
+    "end": "2026-06-30",
+    "start": "2026-04-01"
+  },
+  "person": "Alex Example",
+  "quiet_repositories": [
+    {
+      "name": "quiet",
+      "path": "<tmp>/repos/quiet"
+    }
+  ],
+  "refreshed": [
+    {
+      "at": "<refreshed>",
+      "name": "app",
+      "out_of_date": false,
+      "path": "<tmp>/repos/app",
+      "unknown": null
+    },
+    {
+      "at": null,
+      "name": "quiet",
+      "out_of_date": false,
+      "path": "<tmp>/repos/quiet",
+      "unknown": "no remote branches"
+    },
+    {
+      "at": "<refreshed>",
+      "name": "site",
+      "out_of_date": false,
+      "path": "<tmp>/repos/site",
+      "unknown": null
+    },
+    {
+      "at": null,
+      "name": "tools",
+      "out_of_date": false,
+      "path": "<tmp>/repos/tools",
+      "unknown": "no remote branches"
+    }
+  ],
+  "repositories": [
+    {
+      "commits": [
+        {
+          "area": null,
+          "breaking": false,
+          "conventional": true,
+          "copies": [],
+          "date": "2026-06-01T10:00:00+02:00",
+          "day": "2026-06-01",
+          "delivered_via": null,
+          "kind": "fix",
+          "sha": "237272ec69be424f027f7f5df7d9cc9c1d8847f8",
+          "subject": "fix: flaky QC-4 test on UTF-8 names",
+          "url": "https://gitlab.com/acme/platform/app/-/commit/237272ec69be424f027f7f5df7d9cc9c1d8847f8"
+        },
+        {
+          "area": "ui",
+          "breaking": false,
+          "conventional": true,
+          "copies": [],
+          "date": "2026-05-13T10:00:00+02:00",
+          "day": "2026-05-13",
+          "delivered_via": null,
+          "kind": "other",
+          "sha": "6c302f13435edc93efa4ba8a04e941aeaf20c856",
+          "subject": "ui: a new header",
+          "url": "https://gitlab.com/acme/platform/app/-/commit/6c302f13435edc93efa4ba8a04e941aeaf20c856"
+        },
+        {
+          "area": null,
+          "breaking": false,
+          "conventional": false,
+          "copies": [],
+          "date": "2026-05-12T10:00:00+02:00",
+          "day": "2026-05-12",
+          "delivered_via": null,
+          "kind": "other",
+          "sha": "32963e81b8c9bc642b276fdc1759c5a85db22ed3",
+          "subject": "Tidy the build",
+          "url": "https://gitlab.com/acme/platform/app/-/commit/32963e81b8c9bc642b276fdc1759c5a85db22ed3"
+        },
+        {
+          "area": null,
+          "breaking": false,
+          "conventional": true,
+          "copies": [
+            "7aae3ccdeca6e39af1ee75a51a98fc4a8135c62b"
+          ],
+          "date": "2026-05-11T10:00:00+02:00",
+          "day": "2026-05-11",
+          "delivered_via": null,
+          "kind": "docs",
+          "sha": "cf1b55ffea4427dc69b0b143ad60746366639308",
+          "subject": "docs: explain the export",
+          "url": "https://gitlab.com/acme/platform/app/-/commit/cf1b55ffea4427dc69b0b143ad60746366639308"
+        },
+        {
+          "area": null,
+          "breaking": true,
+          "conventional": true,
+          "copies": [],
+          "date": "2026-05-04T10:00:00+02:00",
+          "day": "2026-05-04",
+          "delivered_via": null,
+          "kind": "fix",
+          "sha": "a57bfd52a57482db479f3ee7467647b5a9e985ba",
+          "subject": "fix(api)!: retry on 503 | not on 500",
+          "url": "https://gitlab.com/acme/platform/app/-/commit/a57bfd52a57482db479f3ee7467647b5a9e985ba"
+        },
+        {
+          "area": null,
+          "breaking": false,
+          "conventional": true,
+          "copies": [],
+          "date": "2026-04-07T10:00:00+02:00",
+          "day": "2026-04-07",
+          "delivered_via": null,
+          "kind": "test",
+          "sha": "36be6842d6d31e7dc464f07cd7ddde9807dee438",
+          "subject": "test(PROJ-12): cover the export",
+          "url": "https://gitlab.com/acme/platform/app/-/commit/36be6842d6d31e7dc464f07cd7ddde9807dee438"
+        },
+        {
+          "area": null,
+          "breaking": false,
+          "conventional": true,
+          "copies": [],
+          "date": "2026-04-06T10:00:00+02:00",
+          "day": "2026-04-06",
+          "delivered_via": null,
+          "kind": "feat",
+          "sha": "0ae9f342dd4c6cecba9fb86160cdf96036d0c5d4",
+          "subject": "feat(PROJ-12): export the report",
+          "url": "https://gitlab.com/acme/platform/app/-/commit/0ae9f342dd4c6cecba9fb86160cdf96036d0c5d4"
+        }
+      ],
+      "name": "app",
+      "path": "<tmp>/repos/app",
+      "projects": [
+        {
+          "label": "gitlab.com/acme/platform/app",
+          "url": "https://gitlab.com/acme/platform/app"
+        }
+      ]
+    },
+    {
+      "commits": [
+        {
+          "area": null,
+          "breaking": false,
+          "conventional": false,
+          "copies": [],
+          "date": "2026-05-19T10:00:00+02:00",
+          "day": "2026-05-19",
+          "delivered_via": null,
+          "kind": "other",
+          "sha": "fd1136bd414ea265066e0af7a08ced40b3be9a0d",
+          "subject": "Fix a broken link (#14)",
+          "url": "https://github.com/alexgh/site/commit/fd1136bd414ea265066e0af7a08ced40b3be9a0d"
+        },
+        {
+          "area": null,
+          "breaking": false,
+          "conventional": true,
+          "copies": [],
+          "date": "2026-04-21T10:00:00+02:00",
+          "day": "2026-04-21",
+          "delivered_via": "#13",
+          "kind": "feat",
+          "sha": "c80262215fe53f305711640119520a4d4c3a3648",
+          "subject": "feat: search results",
+          "url": null
+        },
+        {
+          "area": null,
+          "breaking": false,
+          "conventional": true,
+          "copies": [],
+          "date": "2026-04-20T10:00:00+02:00",
+          "day": "2026-04-20",
+          "delivered_via": "#13",
+          "kind": "feat",
+          "sha": "632d94ff412b68f1be9f1486392438f22372cf05",
+          "subject": "feat: a search box",
+          "url": null
+        },
+        {
+          "area": null,
+          "breaking": false,
+          "conventional": true,
+          "copies": [],
+          "date": "2026-04-14T10:00:00+02:00",
+          "day": "2026-04-14",
+          "delivered_via": null,
+          "kind": "fix",
+          "sha": "df727de6e70170229192a1caa270336be0a935af",
+          "subject": "fix: a typo in the footer",
+          "url": "https://github.com/alexgh/site/commit/df727de6e70170229192a1caa270336be0a935af"
+        }
+      ],
+      "name": "site",
+      "path": "<tmp>/repos/site",
+      "projects": [
+        {
+          "label": "github.com/alexgh/site",
+          "url": "https://github.com/alexgh/site"
+        }
+      ]
+    },
+    {
+      "commits": [
+        {
+          "area": null,
+          "breaking": false,
+          "conventional": true,
+          "copies": [],
+          "date": "2026-06-04T10:00:00+02:00",
+          "day": "2026-06-04",
+          "delivered_via": null,
+          "kind": "build",
+          "sha": "0f6e484b1bcf253063c741e232ad83b94401c837",
+          "subject": "build: pin uv",
+          "url": null
+        },
+        {
+          "area": null,
+          "breaking": false,
+          "conventional": true,
+          "copies": [],
+          "date": "2026-06-03T10:00:00+02:00",
+          "day": "2026-06-03",
+          "delivered_via": null,
+          "kind": "chore",
+          "sha": "cf1eb9b0806df4ed3e28251fcc5983627b11460b",
+          "subject": "chore: bump the dependencies",
+          "url": null
+        }
+      ],
+      "name": "tools",
+      "path": "<tmp>/repos/tools",
+      "projects": []
+    }
+  ],
+  "roots": [
+    "<tmp>/repos"
+  ],
+  "schema_version": 1,
+  "sijl_version": "<version>",
+  "tickets": {
+    "projects": [
+      "PROJ"
+    ],
+    "rows": [
+      {
+        "commits": 2,
+        "deliveries": 1,
+        "first": "2026-04-06",
+        "key": "PROJ-12",
+        "last": "2026-04-08",
+        "url": null
+      }
+    ],
+    "suggestions": [
+      {
+        "commits": 1,
+        "example": "QC-4",
+        "in_position": 0,
+        "prefix": "QC"
+      }
+    ]
+  },
+  "totals": {
+    "active_days": 13,
+    "breaking": 1,
+    "commits": 13,
+    "delivered": 5,
+    "delivered_by_you": 2,
+    "delivered_squashed": 2,
+    "longest_streak": {
+      "first": "2026-05-11",
+      "last": "2026-05-13",
+      "weekdays": 3
+    },
+    "merged_for_others": 1,
+    "non_conventional": 2,
+    "not_pushed": 1,
+    "quiet_repositories": 1,
+    "repositories": 3,
+    "repositories_scanned": 4,
+    "tickets": 1,
+    "with_ticket": 2
+  }
+}
