@@ -12,7 +12,7 @@ places(repos, git)              → [Place]   each repository's work trees and g
 check(given, places, cwd=…)     → None; OutRefused, or OSError (a missing folder, say)
 write(given, text, places, cwd=…)                       decides again, then writes
 open_folder(folder)             → (fd, identities)      the same walk, for configedit.py
-_looked_at(fd, path)            → _Folder   four lstats in each folder walked: git dir? work tree?
+_looked_at(fd, path)            → _Folder   five lstats in each folder walked: git dir? work tree?
 ```
 
 `cli.report()` and `cli.digest_command()` call `places(summary.discovered, …)` once, only when
@@ -36,8 +36,9 @@ holds the fix for both commands.
 `places()` itself only asks git for the linked worktrees (`git worktree list`, which needs no
 commit to be readable), and a `GitError` there is ignored: a repository that cannot answer still
 counts with its main work tree and its git dir. That call runs only with `--out`, and is bounded
-by git's own timeout (10 s); a repository where git hangs pays it once more after collection's,
-and its linked worktrees are then known only by what is on disk (next section).
+by Sijl's probe timeout (`git.PROBE_TIMEOUT`, 10 s, `GitRunner.run_quick()`); a repository
+where git hangs pays it once more after collection's, and its linked worktrees are then known
+only by what is on disk (next section).
 
 ### What is on disk, whatever discovery found (ADR 0009)
 
@@ -45,12 +46,14 @@ Discovery cannot know every repository a path may lead into: a clone inside a wo
 (discovery never searches inside a repository), one under a pruned folder or outside every root, one git
 refused to open (another user's, a corrupt HEAD, a hollow `.git`, a `.git` file pointing
 nowhere: a `Skipped`, no `Repo`), a linked worktree moved with `mv` (git still lists its old
-path). So `_walk()` also looks into every folder it opens (`_looked_at()`, four `lstat`s, nothing
+path). So `_walk()` also looks into every folder it opens (`_looked_at()`, five `lstat`s, nothing
 read, no link followed):
 
-- **a git dir**: named `.git` in any spelling, or git's own layout — a HEAD that is not a
-  folder, and `objects` and `refs` folders (git's `is_git_directory()`): a bare repository, a
-  separate git dir. Nothing under one is written.
+- **a git dir**: named `.git` in any spelling, or git's own layout as git's
+  `is_git_directory()` finds one — a HEAD that is not a folder, and either `objects` and `refs`
+  (folders, or links: git follows them, so `lstat` must count a link) or a `commondir` file
+  (git reads the rest from the git dir it names): a bare repository, a separate git dir, a
+  linked worktree's own git dir. Nothing under one is written.
 - **a work tree's top**: it holds a `.git` entry (folder, file or link). The nearest one above
   the file decides: a relative path or a link there is refused, the exact path is written.
 
@@ -59,9 +62,10 @@ repositories' identities are checked first, so their messages name them. A home 
 holds a `.git` (a settings repository) makes every relative path under it "inside a
 repository": the docs say to give a full path.
 
-**What is still not seen:** a git dir that has none of git's layout and is not named `.git`
-(git cannot use it either), and a work tree with no `.git` entry at all (one used only through
-`GIT_DIR`): nothing on disk says it is a repository.
+**What is still not seen:** a folder with none of that layout and no `.git` name, which git
+uses only when environment variables point it there (`GIT_DIR`, `GIT_OBJECT_DIRECTORY`), and a
+work tree with no `.git` entry at all (one used only through `GIT_DIR`): nothing on disk says it
+is a repository.
 
 ### Identities, never spellings
 

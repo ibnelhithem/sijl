@@ -106,6 +106,8 @@ def bare(path: Path) -> Path:
         "elsewhere/lib/.git/config",  # a repository outside every root
         "elsewhere/odd/.GIT/review.md",  # any spelling: `.GIT` is `.git` where case does not count
         "elsewhere/mirror.git/hooks/pre-commit",  # a bare repository: git's own layout, any name
+        "elsewhere/linked/config",  # objects/ and refs/ as links: git follows them
+        "elsewhere/common/config.worktree",  # a HEAD and a commondir file: git reads the rest there
     ],
 )
 def test_git_s_own_files_are_never_written_even_of_a_repository_sijl_never_found(
@@ -118,13 +120,32 @@ def test_git_s_own_files_are_never_written_even_of_a_repository_sijl_never_found
     RepoBuilder(tmp_path / "repos" / "app" / "vendor" / "lib")
     RepoBuilder(tmp_path / "elsewhere" / "lib")
     (tmp_path / "elsewhere" / "odd" / ".GIT").mkdir(parents=True)
-    bare(tmp_path / "elsewhere" / "mirror.git")
+    mirror = bare(tmp_path / "elsewhere" / "mirror.git")
+    linked = tmp_path / "elsewhere" / "linked"
+    linked.mkdir()
+    (linked / "HEAD").write_text("ref: refs/heads/main\n")
+    (linked / "config").write_text("[core]\n")
+    (linked / "objects").symlink_to(mirror / "objects", target_is_directory=True)
+    (linked / "refs").symlink_to(mirror / "refs", target_is_directory=True)
+    common = tmp_path / "elsewhere" / "common"
+    common.mkdir()
+    (common / "HEAD").write_text("ref: refs/heads/main\n")
+    (common / "commondir").write_text(f"{mirror}\n")
     target = tmp_path / where
     before = target.read_bytes() if target.exists() else None
     result = report(tmp_path, target)
     assert result.exit_code == 2, result.output
     assert "is in git's own files" in result.stderr and "Sijl never writes there" in result.stderr
     assert (target.read_bytes() if target.exists() else None) == before
+
+
+def test_a_link_loop_on_the_way_is_a_usage_error_not_a_crash(make_repo, tmp_path) -> None:
+    app_repo(make_repo)
+    loop = tmp_path / "loop"
+    loop.symlink_to(loop)  # realpath() leaves a loop in place
+    result = report(tmp_path, loop / "review.md")
+    assert result.exit_code == 2, result.output
+    assert f"cannot write {loop / 'review.md'}" in result.stderr
 
 
 def corrupt_head(path: Path) -> Path:

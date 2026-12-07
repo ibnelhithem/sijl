@@ -303,8 +303,9 @@ refused to open.
   changes on disk while the report is being made can redirect it.
 
 If your home folder itself holds a `.git` (some people keep their settings files in git that
-way), everything under it is inside a repository: give `--out` a full path, such as
-`--out ~/review.md`.
+way), everything under it is inside a repository: give `--out` the full path the refusal shows
+(usually `--out ~/review.md`; if your home folder is reached through a symbolic link, the
+message names the real path).
 
 A refused `--out` exits with code 2 and writes nothing.
 

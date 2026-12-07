@@ -8,10 +8,11 @@ configedit.py). Two sources say where repositories are, and `--out` listens to b
   linked worktrees git lists, known by identity, whether its history could be read or not (one
   under *Not scanned*, a missing object say, is still a repository: issue #49);
 - **what is on disk along the path**, whatever discovery found: a folder named `.git` (any
-  spelling) or with git's own layout (a HEAD, `objects/` and `refs/`: a bare repository, a
-  separate git dir) is a git dir; a folder holding a `.git` entry is the top of a work tree. That
-  covers what discovery never opened: a clone inside a work tree, a repository outside every root
-  or under a pruned folder, one git refused to open, a linked worktree moved with `mv`.
+  spelling) or with git's own layout (a HEAD, and `objects/` and `refs/` or a `commondir` file:
+  a bare repository, a separate git dir) is a git dir; a folder holding a `.git` entry is the top
+  of a work tree. That covers what discovery never opened: a clone inside a work tree, a
+  repository outside every root or under a pruned folder, one git refused to open, a linked
+  worktree moved with `mv`.
 
 The rules:
 
@@ -29,7 +30,7 @@ How it is decided and written: the folder the file goes into is **opened
 one component at a time with `O_NOFOLLOW`**, from `/` down, so no link is followed unnoticed; each
 folder opened is identified by `(st_dev, st_ino)` and compared with the found repositories'
 folders by identity, never by spelling — on a case-insensitive file system `.GIT` is `.git`, and
-a name may come in another Unicode normalisation — and looked at with four `lstat`s inside it
+a name may come in another Unicode normalisation — and looked at with five `lstat`s inside it
 (`_looked_at()`: nothing read, no link followed). The file is then written **into that opened
 folder**: a new temporary file (`O_CREAT | O_EXCL | O_NOFOLLOW`, mode 0600 while written, 0644
 when done, flushed to disk) moved over the name with `os.replace()` — which replaces a link or a
@@ -147,17 +148,25 @@ def _walk(folder: Path) -> tuple[int, list[_Folder]]:
 
 
 def _looked_at(fd: int, path: Path) -> _Folder:
-    """What the open folder `fd` is: four `lstat`s inside it, nothing read, no link followed.
-    git's own test for a git dir (`is_git_directory()`): a HEAD that is not a folder, and
-    `objects` and `refs` folders."""
-    head, objects, refs, dot_git = (_mode(fd, n) for n in ("HEAD", "objects", "refs", ".git"))
+    """What the open folder `fd` is: five `lstat`s inside it, nothing read, no link followed.
+
+    A git dir as git's own test (`is_git_directory()`) finds one: a HEAD that is not a folder,
+    and either `objects` and `refs` — folders, or links, which git follows — or a `commondir`
+    file, which sends git to another git dir for them (a linked worktree's own git dir)."""
+    head, objects, refs, common, dot_git = (
+        _mode(fd, n) for n in ("HEAD", "objects", "refs", "commondir", ".git")
+    )
     layout = (
         head is not None and not stat.S_ISDIR(head)
-        and objects is not None and stat.S_ISDIR(objects)
-        and refs is not None and stat.S_ISDIR(refs)
+        and ((_folder_or_link(objects) and _folder_or_link(refs))
+             or (common is not None and stat.S_ISREG(common)))
     )  # fmt: skip
     named = path.name.casefold() == ".git"  # any spelling: `.GIT` is `.git` on macOS
     return _Folder(_fd_identity(fd), path, named or layout, dot_git is not None)
+
+
+def _folder_or_link(mode: int | None) -> bool:
+    return mode is not None and (stat.S_ISDIR(mode) or stat.S_ISLNK(mode))
 
 
 def _mode(fd: int, name: str) -> int | None:
@@ -213,7 +222,10 @@ def _decide(given: Path, places: Sequence[Place], *, cwd: Path) -> tuple[int, st
         if inside is not None:  # a link inside a work tree: the repository decides where it lands
             raise OutRefused(_into(given, inside, real)) from None
         via_link = True
-        fd, opened = _walk(real.parent)  # where the links lead, itself opened without links
+        try:  # where the links lead, itself opened without links
+            fd, opened = _walk(real.parent)
+        except _Link:  # a loop: realpath() leaves it in place
+            raise OSError(errno.ELOOP, "a symbolic link loop is on the way") from None
     try:
         entry = os.lstat(name, dir_fd=fd) if _exists(fd, name) else None
         _git_s_own(given, opened, own, entry=(entry.st_dev, entry.st_ino) if entry else None)
