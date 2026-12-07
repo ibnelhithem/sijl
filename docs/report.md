@@ -78,6 +78,9 @@ the other.
   reads unless you name the file exactly — see *Where `--out` writes* below; the simplest is to
   run it outside your repositories, or to give a path such as `~/review.md`.
 - `--template` — lay the report out with a template of your own; see *Your own template* below.
+- `--format json` — the same report as data instead of Markdown: every number, commit,
+  delivery and ticket, for a spreadsheet or a script; see
+  [The report as data](export.md). `markdown` is the default.
 - `--include-worktrees` — also read scratch worktrees that are not on any branch (off by
   default; see below).
 - `--dedupe patch-id` — stricter matching of rebased and cherry-picked copies: they must also
