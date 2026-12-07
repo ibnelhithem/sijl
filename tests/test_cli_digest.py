@@ -156,7 +156,7 @@ def test_the_note_names_other_key_like_ids_beside_the_tickets() -> None:
     ) in note
 
 
-# `digest --out` follows report's --out rules (outfile.py): never into a scanned repository
+# `digest --out` follows report's --out rules (outfile.py): never into a repository
 # unless the path is exactly given, never into git's own files.
 
 
@@ -167,7 +167,7 @@ def test_out_is_refused_inside_a_scanned_repository_unless_exactly_given(
     relative = runner.invoke(app, args(repos, "--out", "digest.txt"))
     assert relative.exit_code == 2 and relative.stdout == ""
     assert not (repos[0] / "digest.txt").exists()
-    assert "would write into the scanned repository webapp" in relative.stderr
+    assert "would write into the repository webapp" in relative.stderr
     git_dir = runner.invoke(app, args(repos, "--out", str(repos[0] / ".git" / "digest.txt")))
     assert git_dir.exit_code == 2 and not (repos[0] / ".git" / "digest.txt").exists()
     exact = runner.invoke(app, args(repos, "--out", str(repos[0] / "digest.txt")))

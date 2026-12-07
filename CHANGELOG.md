@@ -20,7 +20,7 @@ New entries go under **[Unreleased]**; a release moves them under the new versio
 
 ### Fixed
 
-- `report --out` and `digest --out` protected only the repositories whose history Sijl could read: a path into one listed under *Not scanned* (a missing object, say), its `.git` folder included, was written. They now protect every repository Sijl found. [docs/report.md](docs/report.md#where---out-writes)
+- `report --out` and `digest --out` protected only the repositories whose history Sijl could read: a path into one listed under *Not scanned* (a missing object, say), its `.git` folder included, was written, and so was a path through the `.git` folder of a repository Sijl never found (a clone inside a project, one outside your folders). They now protect every repository Sijl found, never write into a folder named `.git` or laid out as git's own, and treat any folder holding a `.git` as a repository: a relative `--out` there is refused, the full path is written. [docs/report.md](docs/report.md#where---out-writes)
 
 ## [1.0.2] - 2026-10-22
 
