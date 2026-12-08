@@ -49,6 +49,7 @@ from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import BinaryIO
 
 from sijl.discover import linked_worktrees
 from sijl.git import GitError, GitRunner
@@ -201,26 +202,28 @@ def _is_link(fd: int, name: str) -> bool:
         return False
 
 
-def _decide(given: Path, places: Sequence[Place], *, cwd: Path) -> tuple[int, str]:
+def _decide(
+    given: Path, places: Sequence[Place], *, cwd: Path, flag: str = "--out"
+) -> tuple[int, str]:
     """The opened folder `--out given` would be written into, and the file's name there — or
-    `OutRefused` (module docstring). The caller closes the descriptor."""
+    `OutRefused` (module docstring), naming `flag`. The caller closes the descriptor."""
     typed = Path(os.path.abspath(cwd / given))  # `..` folded by name; links not followed
     name = typed.name
     real = Path(os.path.realpath(typed.parent)) / name
     trees = {i: place for place in places for i in place.tree_ids}
     own = {i: place for place in places for i in place.git_ids}
     if not name:
-        raise OutRefused(f"--out {given} names a folder, not a file")
+        raise OutRefused(f"{flag} {given} names a folder, not a file")
     if name.casefold() == ".git":  # any spelling: `.GIT` is `.git` where case does not count
-        raise OutRefused(f"--out {given} is in git's own files (a .git): Sijl never writes there")
+        raise OutRefused(f"{flag} {given} is in git's own files (a .git): Sijl never writes there")
     via_link = False
     try:
         fd, opened = _walk(typed.parent)
     except _Link as link:
-        _git_s_own(given, link.opened, own)
+        _git_s_own(f"{flag} {given}", link.opened, own)
         inside = _inside(link.opened, trees)
         if inside is not None:  # a link inside a work tree: the repository decides where it lands
-            raise OutRefused(_into(given, inside, real)) from None
+            raise OutRefused(_into(f"{flag} {given}", inside, real, flag)) from None
         via_link = True
         try:  # where the links lead, itself opened without links
             fd, opened = _walk(real.parent)
@@ -228,11 +231,13 @@ def _decide(given: Path, places: Sequence[Place], *, cwd: Path) -> tuple[int, st
             raise OSError(errno.ELOOP, "a symbolic link loop is on the way") from None
     try:
         entry = os.lstat(name, dir_fd=fd) if _exists(fd, name) else None
-        _git_s_own(given, opened, own, entry=(entry.st_dev, entry.st_ino) if entry else None)
+        _git_s_own(
+            f"{flag} {given}", opened, own, entry=(entry.st_dev, entry.st_ino) if entry else None
+        )
         inside = _inside(opened, trees)
         linked = via_link or (entry is not None and stat.S_ISLNK(entry.st_mode))
         if inside is not None and (not given.is_absolute() or linked):
-            raise OutRefused(_into(given, inside, real))
+            raise OutRefused(_into(f"{flag} {given}", inside, real, flag))
     except BaseException:
         os.close(fd)
         raise
@@ -240,7 +245,7 @@ def _decide(given: Path, places: Sequence[Place], *, cwd: Path) -> tuple[int, st
 
 
 def _git_s_own(
-    given: Path, opened: list[_Folder], own: dict[Identity, Place], *, entry: Identity | None = None
+    given: str, opened: list[_Folder], own: dict[Identity, Place], *, entry: Identity | None = None
 ) -> None:
     """Refuse a path through any git dir: a found repository's (by identity, the file already
     there included: a linked worktree's `.git` file), or any folder named `.git` or with git's
@@ -249,14 +254,11 @@ def _git_s_own(
     mine = next((own[i] for i in ids if i in own), None)
     if mine is not None:
         raise OutRefused(
-            f"--out {given} is in git's own files of the repository {mine.name}: "
-            "Sijl never writes there"
+            f"{given} is in git's own files of the repository {mine.name}: Sijl never writes there"
         )
     git_dir = next((f for f in opened if f.git_dir), None)
     if git_dir is not None:
-        raise OutRefused(
-            f"--out {given} is in git's own files ({git_dir.path}): Sijl never writes there"
-        )
+        raise OutRefused(f"{given} is in git's own files ({git_dir.path}): Sijl never writes there")
 
 
 def _inside(opened: list[_Folder], trees: dict[Identity, Place]) -> Place | Path | None:
@@ -276,15 +278,15 @@ def _exists(fd: int, name: str) -> bool:
     return True
 
 
-def _into(given: Path, inside: Place | Path, real: Path) -> str:
+def _into(given: str, inside: Place | Path, real: Path, flag: str) -> str:
     if isinstance(inside, Place):
         where = inside.name + (f" ({inside.work_trees[0]})" if inside.work_trees else "")
     else:
         where = f"at {inside}"
     return (
-        f"--out {given} would write into the repository {where}, and Sijl does not write into "
+        f"{given} would write into the repository {where}, and Sijl does not write into "
         "a repository unless you give the file's full path, with no symbolic link on the way: "
-        f"--out {real}"
+        f"{flag} {real}"
     )
 
 
@@ -316,3 +318,35 @@ def write(given: Path, text: str, places: Sequence[Place], *, cwd: Path) -> None
             raise
     finally:
         os.close(fd)
+
+
+def check_new(given: Path, places: Sequence[Place], *, cwd: Path, flag: str) -> None:
+    """Whether a new file may be made at `flag given` (`sijl ask --preview-file`, issue #3): the
+    `--out` rules, and no file, link or folder of that name yet — `OutRefused`, naming `flag`,
+    if not. Nothing is written."""
+    fd, name = _decide(given, places, cwd=cwd, flag=flag)
+    try:
+        if _exists(fd, name):
+            raise OutRefused(_taken(given, flag))
+    finally:
+        os.close(fd)
+
+
+def create_new(given: Path, places: Sequence[Place], *, cwd: Path, flag: str) -> BinaryIO:
+    """A new file at `flag given`, open for writing in binary: decided again on the folder it is
+    made in, then created there exclusively and owner-only (`O_CREAT | O_EXCL | O_NOFOLLOW`,
+    0600), so no file, link or hard link already at that name is ever written through — not
+    even one that appeared since `check_new()`. The caller keeps it open and closes it."""
+    fd, name = _decide(given, places, cwd=cwd, flag=flag)
+    try:
+        made = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+        out = os.open(name, made, 0o600, dir_fd=fd)
+    except FileExistsError:  # O_EXCL: a file, a link (dangling or not) or a folder
+        raise OutRefused(_taken(given, flag)) from None
+    finally:
+        os.close(fd)
+    return os.fdopen(out, "wb")
+
+
+def _taken(given: Path, flag: str) -> str:
+    return f"{flag} {given} already exists: Sijl never overwrites a file; give a new name"
