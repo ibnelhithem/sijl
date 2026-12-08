@@ -1,13 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ibnelhithem/sijl/blob/main/src/sijl/schemas/report.schema.json",
   "title": "Sijl report",
-  "description": "`sijl report --format json`: the report as data (docs/export.md). A reader ignores fields it does not know: a new field keeps schema_version.",
+  "description": "`sijl report --format json`: the report as data (docs/export.md in Sijl's repository). Every object here allows only the fields it lists, so validate a file with the schema of the Sijl that wrote it. Across releases, a new field keeps schema_version (a program should ignore fields it does not know); a field renamed, removed, retyped or given new values raises it.",
   "type": "object",
   "properties": {
     "schema_version": {
       "const": 1,
-      "description": "The shape of this JSON: raised only when a field is renamed, removed or given another type."
+      "description": "The shape of this JSON: raised only when a field is renamed, removed, given another type or new values (an enum)."
     },
     "sijl_version": {
       "type": "string",
@@ -19,7 +18,7 @@
     },
     "person": {
       "type": "string",
-      "description": "Whose work: the name of most of the commits, or the first email."
+      "description": "Whose work: `person.name` when set, else the name on most of the commits, else the first email."
     },
     "emails": {
       "type": "array",
@@ -230,7 +229,7 @@
         "properties": {
           "category": {
             "type": "string",
-            "description": "A review category (`categories.*`)."
+            "description": "One of the fixed review categories: feature, fix, quality, docs, tooling or other."
           },
           "commits": {
             "type": "integer",
@@ -371,7 +370,54 @@
             "type": "string",
             "description": "A project key."
           },
-          "description": "`jira.projects`, as configured."
+          "description": "`jira.projects`, sorted, each once."
+        },
+        "outside": {
+          "type": "integer",
+          "description": "Counted commits naming a key of a project not in `jira.projects`."
+        },
+        "refused": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "An id.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "As written: `ISO-9001`, `UTF-8`."
+              },
+              "commits": {
+                "type": "integer",
+                "description": "Counted commits naming it."
+              }
+            },
+            "required": [
+              "id",
+              "commits"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Ids that only look like ticket keys (standards, versions, parts of longer ids), never counted as tickets; every one, most first."
+        },
+        "refused_commits": {
+          "type": "integer",
+          "description": "Counted commits naming at least one refused id."
+        },
+        "only_in_your_requests": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "`PROJ-123`."
+          },
+          "description": "Tickets named only by your merge requests and pull requests, by no counted commit."
+        },
+        "only_in_requests_for_others": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "`PROJ-123`."
+          },
+          "description": "Tickets named only by requests you merged for colleagues: not counted as yours."
         },
         "rows": {
           "type": "array",
@@ -455,6 +501,11 @@
       },
       "required": [
         "projects",
+        "outside",
+        "refused",
+        "refused_commits",
+        "only_in_your_requests",
+        "only_in_requests_for_others",
         "rows",
         "suggestions"
       ],
@@ -488,7 +539,7 @@
       "items": {
         "$ref": "#/$defs/path_reason"
       },
-      "description": "Repositories found but not read, and why."
+      "description": "Repositories found but not read, and folders named with no repository inside, and why."
     },
     "not_searched": {
       "type": "array",
@@ -545,7 +596,7 @@
       "type": "array",
       "items": {
         "type": "string",
-        "description": "A line, as Markdown."
+        "description": "A line, as Markdown, exactly as the report prints it."
       },
       "description": "The report's Caveats lines: what it left out and why."
     }
@@ -611,6 +662,10 @@
             "null"
           ],
           "description": "The squash merge that delivered it (`#12`); null if none."
+        },
+        "squash_merge": {
+          "type": "boolean",
+          "description": "It is a GitHub squash merge counted as code: its lines are on its delivery (`deliveries[]`, the same `merge_sha`)."
         }
       },
       "required": [
@@ -624,7 +679,8 @@
         "conventional",
         "url",
         "copies",
-        "delivered_via"
+        "delivered_via",
+        "squash_merge"
       ],
       "additionalProperties": false
     },
@@ -653,7 +709,15 @@
             "local_branch",
             "worktree"
           ],
-          "description": "On a local branch (or tag), or only in a linked worktree."
+          "description": "On a local branch, a tag or the main checkout, or only in a detached linked worktree (`--include-worktrees`)."
+        },
+        "copies": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "A full SHA."
+          },
+          "description": "The SHAs of rebased or cherry-picked copies counted as this one."
         }
       },
       "required": [
@@ -661,7 +725,8 @@
         "date",
         "day",
         "subject",
-        "where"
+        "where",
+        "copies"
       ],
       "additionalProperties": false
     },
@@ -696,20 +761,9 @@
           "type": "string",
           "description": "Its title, exactly as written; \"\" when the merge commit has none."
         },
-        "branch": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The source branch the merge commit names; null when it names none."
-        },
         "merge_sha": {
           "type": "string",
           "description": "The merge commit (or the squash commit)."
-        },
-        "merged_at": {
-          "type": "string",
-          "description": "The merge commit's author date, ISO 8601 with its offset."
         },
         "merged_on": {
           "type": "string",
@@ -746,11 +800,11 @@
         },
         "commits": {
           "type": "integer",
-          "description": "The commits it merged, merge commits not counted."
+          "description": "The commits it merged, merge commits not counted; a GitHub squash merge counted as code (`promoted`, `unlinked`) is 1, the squash itself."
         },
         "your_commits": {
           "type": "integer",
-          "description": "Of those, the ones you wrote (a squash merge: the ones linked to it)."
+          "description": "Of those, the ones you wrote; a squash merge `linked` to your commits: how many are linked to it."
         },
         "lines": {
           "type": [
@@ -802,9 +856,7 @@
         "number",
         "ref",
         "title",
-        "branch",
         "merge_sha",
-        "merged_at",
         "merged_on",
         "yours",
         "role",
@@ -820,7 +872,7 @@
     },
     "path_reason": {
       "type": "object",
-      "description": "A folder and why it was not read.",
+      "description": "A folder and why it was not read or searched.",
       "properties": {
         "path": {
           "type": "string",

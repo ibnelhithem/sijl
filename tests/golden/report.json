@@ -57,7 +57,6 @@
   ],
   "deliveries": [
     {
-      "branch": null,
       "commits": 1,
       "forge": "github",
       "lines": {
@@ -66,7 +65,6 @@
         "removed": 0
       },
       "merge_sha": "fd1136bd414ea265066e0af7a08ced40b3be9a0d",
-      "merged_at": "2026-05-19T10:00:00+02:00",
       "merged_by": null,
       "merged_on": "2026-05-19",
       "number": 14,
@@ -82,12 +80,10 @@
       "yours": true
     },
     {
-      "branch": null,
       "commits": 2,
       "forge": "github",
       "lines": null,
       "merge_sha": "b86a29c57835737d18a7f2c55634b79cc26a0d04",
-      "merged_at": "2026-04-22T10:00:00+02:00",
       "merged_by": null,
       "merged_on": "2026-04-22",
       "number": 13,
@@ -103,12 +99,10 @@
       "yours": true
     },
     {
-      "branch": "fix/typo",
       "commits": 1,
       "forge": "github",
       "lines": null,
       "merge_sha": "5496ca67b2778c4726416a4178c37970c3524ced",
-      "merged_at": "2026-04-15T10:00:00+02:00",
       "merged_by": "you",
       "merged_on": "2026-04-15",
       "number": 12,
@@ -124,12 +118,10 @@
       "yours": true
     },
     {
-      "branch": "fix/retry",
       "commits": 1,
       "forge": "gitlab",
       "lines": null,
       "merge_sha": "0bf10fb00163657a0d511cf8a073376221c67e2b",
-      "merged_at": "2026-05-05T10:00:00+02:00",
       "merged_by": "you",
       "merged_on": "2026-05-05",
       "number": 150,
@@ -145,12 +137,10 @@
       "yours": true
     },
     {
-      "branch": "feature/PROJ-12-export",
       "commits": 2,
       "forge": "gitlab",
       "lines": null,
       "merge_sha": "67222f9a50dca0a462d52a7c6dfa7fbfd28e0d25",
-      "merged_at": "2026-04-08T10:00:00+02:00",
       "merged_by": "colleague",
       "merged_on": "2026-04-08",
       "number": 42,
@@ -168,12 +158,10 @@
       "yours": true
     },
     {
-      "branch": "feature/theirs",
       "commits": 1,
       "forge": "gitlab",
       "lines": null,
       "merge_sha": "cf2dc45c840bdced0031a9f03bfbe4d7452932f3",
-      "merged_at": "2026-05-07T10:00:00+02:00",
       "merged_by": "you",
       "merged_on": "2026-05-07",
       "number": 151,
@@ -265,6 +253,7 @@
     {
       "commits": [
         {
+          "copies": [],
           "date": "2026-06-02T10:00:00+02:00",
           "day": "2026-06-02",
           "sha": "3a8a2d6ec20becda4f145450d33034f10dc44db2",
@@ -343,6 +332,7 @@
           "delivered_via": null,
           "kind": "fix",
           "sha": "237272ec69be424f027f7f5df7d9cc9c1d8847f8",
+          "squash_merge": false,
           "subject": "fix: flaky QC-4 test on UTF-8 names",
           "url": "https://gitlab.com/acme/platform/app/-/commit/237272ec69be424f027f7f5df7d9cc9c1d8847f8"
         },
@@ -356,6 +346,7 @@
           "delivered_via": null,
           "kind": "other",
           "sha": "6c302f13435edc93efa4ba8a04e941aeaf20c856",
+          "squash_merge": false,
           "subject": "ui: a new header",
           "url": "https://gitlab.com/acme/platform/app/-/commit/6c302f13435edc93efa4ba8a04e941aeaf20c856"
         },
@@ -369,6 +360,7 @@
           "delivered_via": null,
           "kind": "other",
           "sha": "32963e81b8c9bc642b276fdc1759c5a85db22ed3",
+          "squash_merge": false,
           "subject": "Tidy the build",
           "url": "https://gitlab.com/acme/platform/app/-/commit/32963e81b8c9bc642b276fdc1759c5a85db22ed3"
         },
@@ -384,6 +376,7 @@
           "delivered_via": null,
           "kind": "docs",
           "sha": "cf1b55ffea4427dc69b0b143ad60746366639308",
+          "squash_merge": false,
           "subject": "docs: explain the export",
           "url": "https://gitlab.com/acme/platform/app/-/commit/cf1b55ffea4427dc69b0b143ad60746366639308"
         },
@@ -397,6 +390,7 @@
           "delivered_via": null,
           "kind": "fix",
           "sha": "a57bfd52a57482db479f3ee7467647b5a9e985ba",
+          "squash_merge": false,
           "subject": "fix(api)!: retry on 503 | not on 500",
           "url": "https://gitlab.com/acme/platform/app/-/commit/a57bfd52a57482db479f3ee7467647b5a9e985ba"
         },
@@ -410,6 +404,7 @@
           "delivered_via": null,
           "kind": "test",
           "sha": "36be6842d6d31e7dc464f07cd7ddde9807dee438",
+          "squash_merge": false,
           "subject": "test(PROJ-12): cover the export",
           "url": "https://gitlab.com/acme/platform/app/-/commit/36be6842d6d31e7dc464f07cd7ddde9807dee438"
         },
@@ -423,6 +418,7 @@
           "delivered_via": null,
           "kind": "feat",
           "sha": "0ae9f342dd4c6cecba9fb86160cdf96036d0c5d4",
+          "squash_merge": false,
           "subject": "feat(PROJ-12): export the report",
           "url": "https://gitlab.com/acme/platform/app/-/commit/0ae9f342dd4c6cecba9fb86160cdf96036d0c5d4"
         }
@@ -448,6 +444,7 @@
           "delivered_via": null,
           "kind": "other",
           "sha": "fd1136bd414ea265066e0af7a08ced40b3be9a0d",
+          "squash_merge": true,
           "subject": "Fix a broken link (#14)",
           "url": "https://github.com/alexgh/site/commit/fd1136bd414ea265066e0af7a08ced40b3be9a0d"
         },
@@ -461,6 +458,7 @@
           "delivered_via": "#13",
           "kind": "feat",
           "sha": "c80262215fe53f305711640119520a4d4c3a3648",
+          "squash_merge": false,
           "subject": "feat: search results",
           "url": null
         },
@@ -474,6 +472,7 @@
           "delivered_via": "#13",
           "kind": "feat",
           "sha": "632d94ff412b68f1be9f1486392438f22372cf05",
+          "squash_merge": false,
           "subject": "feat: a search box",
           "url": null
         },
@@ -487,6 +486,7 @@
           "delivered_via": null,
           "kind": "fix",
           "sha": "df727de6e70170229192a1caa270336be0a935af",
+          "squash_merge": false,
           "subject": "fix: a typo in the footer",
           "url": "https://github.com/alexgh/site/commit/df727de6e70170229192a1caa270336be0a935af"
         }
@@ -512,6 +512,7 @@
           "delivered_via": null,
           "kind": "build",
           "sha": "0f6e484b1bcf253063c741e232ad83b94401c837",
+          "squash_merge": false,
           "subject": "build: pin uv",
           "url": null
         },
@@ -525,6 +526,7 @@
           "delivered_via": null,
           "kind": "chore",
           "sha": "cf1eb9b0806df4ed3e28251fcc5983627b11460b",
+          "squash_merge": false,
           "subject": "chore: bump the dependencies",
           "url": null
         }
@@ -540,9 +542,19 @@
   "schema_version": 1,
   "sijl_version": "<version>",
   "tickets": {
+    "only_in_requests_for_others": [],
+    "only_in_your_requests": [],
+    "outside": 1,
     "projects": [
       "PROJ"
     ],
+    "refused": [
+      {
+        "commits": 1,
+        "id": "UTF-8"
+      }
+    ],
+    "refused_commits": 1,
     "rows": [
       {
         "commits": 2,

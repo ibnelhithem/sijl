@@ -27,8 +27,9 @@ from sijl.export import SCHEMA_PATH, SCHEMA_VERSION, report_data, report_json
 from sijl.git import GitRunner
 from sijl.identity import IdentitySet
 from sijl.render.context import context
+from sijl.render.safety import fields
 from sijl.report import Report, build_report, caveats
-from sijl.text import json_text
+from sijl.text import json_text, printable
 from tests.gitfactory import ME, PERIOD_ARGS, REVIEW_PERIOD, RepoBuilder
 from tests.jsonschema_lite import errors, unknown_keywords
 from tests.test_printable import assert_terminal_safe
@@ -204,6 +205,7 @@ def _snapshot() -> str:
 def test_the_totals_are_the_markdown_reports(full, data):
     """Every headline number the Markdown is written from (the template's `totals`)."""
     shown = context(full)["totals"]
+    assert set(data["totals"]) - {"longest_streak"} == set(fields(shown)), "the same numbers"
     for name, value in data["totals"].items():
         if name != "longest_streak":
             assert getattr(shown, name) == value, name
@@ -241,6 +243,29 @@ def test_the_deliveries_add_up_to_the_totals(data):
     assert all(d["merged_by"] == "you" and d["role"] == "merger" for d in others)
 
 
+def test_colleagues_appear_no_more_than_in_the_markdown(data):
+    """Issue #5's review: a merge's exact time is the merger's local time and time zone, and a
+    source branch is named by whoever opened the request; the Markdown shows neither, only the
+    day. So no delivery carries them."""
+    for delivery in data["deliveries"]:
+        assert "merged_at" not in delivery and "branch" not in delivery
+    assert any(not d["yours"] for d in data["deliveries"])  # a colleague's request is there
+
+
+def test_a_commit_says_whether_it_is_a_squash_merge_counted_as_code(full, data):
+    counted = ("promoted", "unlinked")  # squash merges counted as code, not linked to commits
+    squashes = {d["merge_sha"] for d in data["deliveries"] if d["squash"] in counted}
+    commits = [c for repo in data["repositories"] for c in repo["commits"]]
+    assert squashes and {c["sha"] for c in commits if c["squash_merge"]} == squashes
+
+
+def test_a_commit_not_pushed_lists_its_copies(full, data):
+    by_sha = {c.sha: rc for rc in full.collection.repos for c in rc.local_only}
+    for repo in data["not_pushed"]:
+        for commit in repo["commits"]:
+            assert commit["copies"] == list(by_sha[commit["sha"]].copies.get(commit["sha"], ()))
+
+
 def test_the_tickets_and_the_rest_are_the_reports(full, data):
     tickets = full.insights.tickets
     assert [t["key"] for t in data["tickets"]["rows"]] == [t.key for t in tickets.per_ticket]
@@ -249,12 +274,44 @@ def test_the_tickets_and_the_rest_are_the_reports(full, data):
     assert [s["prefix"] for s in data["tickets"]["suggestions"]] == [
         s.project for s in tickets.suggestions
     ]
-    assert data["caveats"] == caveats(full)
+    assert data["caveats"] == [printable(line) for line in caveats(full)]  # as printed
+    assert data["tickets"]["outside"] == tickets.outside
+    assert data["tickets"]["refused"] == [{"id": i, "commits": n} for i, n in tickets.rejected]
+    assert data["tickets"]["refused_commits"] == tickets.rejected_commits
+    assert data["tickets"]["only_in_your_requests"] == list(tickets.from_deliveries)
+    assert data["tickets"]["only_in_requests_for_others"] == list(tickets.others_only)
     assert len(data["not_scanned"]) == len(full.not_scanned) > 0
     assert len(data["quiet_repositories"]) == data["totals"]["quiet_repositories"] > 0
     assert len(data["refreshed"]) == data["totals"]["repositories_scanned"]
     not_pushed = [c for repo in data["not_pushed"] for c in repo["commits"]]
     assert len(not_pushed) == data["totals"]["not_pushed"] > 0
+
+
+def test_every_refused_id_is_listed_none_cut_at_ten(tmp_path):
+    repo = RepoBuilder(tmp_path / "repos" / "app")
+    for n in range(12):
+        repo.commit(f"fix: follow ISO-{9001 + n}", at=f"2026-05-{n + 4:02d}T10:00:00+02:00")
+    report = build_report(
+        roots=[tmp_path / "repos"], paths=[], identities=IdentitySet.from_emails([ME.email]),
+        window=REVIEW_PERIOD, git=GitRunner(), generated_on=date(2026, 10, 8),
+        jira_projects=["PROJ"],
+    )  # fmt: skip
+    tickets = report_data(report)["tickets"]
+    assert len(tickets["refused"]) == 12 and tickets["refused_commits"] == 12
+    assert "plus 2 more ids" in " ".join(report_data(report)["caveats"])  # the Markdown cuts
+
+
+def test_a_caveat_is_one_line_however_a_folder_is_named(tmp_path):
+    """A newline in a folder name cannot start a heading in someone's rendering of `caveats`."""
+    (tmp_path / "repos" / "x\n# Injected\n\n- item").mkdir(parents=True)
+    RepoBuilder(tmp_path / "repos" / "app").commit("feat: one", at="2026-05-04T10:00:00+02:00")
+    report = build_report(
+        roots=[tmp_path / "repos"], paths=[], identities=IdentitySet.from_emails([ME.email]),
+        window=REVIEW_PERIOD, git=GitRunner(), generated_on=date(2026, 10, 8),
+    )  # fmt: skip
+    lines = json.loads(report_json(report))["caveats"]
+    assert any("Injected" in line for line in lines)
+    assert all("\n" not in line and "\x1b" not in line for line in lines)
 
 
 def test_every_suggested_prefix_is_listed_none_cut_at_ten(tmp_path):

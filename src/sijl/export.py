@@ -9,12 +9,17 @@ repository text exactly as written. `text.json_text()` writes it, as `identities
 written: keys sorted, two-space indent, every terminal control and invisible character as a
 `\\uNNNN` escape, so `json.loads()` gives back the exact text and a terminal never acts on it.
 
+Two limits keep it no more revealing than the Markdown about anyone else: a delivery has its
+day, never its merge time (the merger's local time and time zone), and no source branch. The
+caveats are the report's lines exactly as it prints them (`printable()`), and every list the
+Markdown cuts at a few names is here whole.
+
 `schemas/report.schema.json` (shipped in the package, `SCHEMA_PATH`) names every field and its
 type; every object lists all its fields as required and allows no other. `SCHEMA_VERSION`
 follows the rule of `identities --json` (ADR 0005, D8) and of the template fields (ADR 0007):
-a new field keeps it; a renamed, removed or retyped field raises it, only in a major release,
-with a CHANGELOG line. `tests/test_export_json.py` holds the code, the schema and a snapshot
-of its paths together.
+a new field keeps it; a field renamed, removed, retyped or given new values (an enum) raises
+it, only in a major release, with a CHANGELOG line. `tests/test_export_json.py` holds the
+code, the schema and a snapshot of its paths together.
 """
 
 from __future__ import annotations
@@ -28,7 +33,7 @@ from sijl.collect import RepoCommits
 from sijl.models import BOTH, MERGER, Delivery, Lines, RawCommit, Reach
 from sijl.refreshed import out_of_date
 from sijl.report import Report, caveats, ticket_address
-from sijl.text import json_text
+from sijl.text import json_text, printable
 from sijl.tickets import key_order
 
 SCHEMA_VERSION = 1  # of the JSON: a renamed, removed or retyped field raises it, a new one not
@@ -86,6 +91,11 @@ def report_data(report: Report) -> dict[str, object]:
                 }
                 for t in tickets.per_ticket
             ],
+            "outside": tickets.outside,
+            "refused": [{"id": key, "commits": n} for key, n in tickets.rejected],
+            "refused_commits": tickets.rejected_commits,
+            "only_in_your_requests": list(tickets.from_deliveries),
+            "only_in_requests_for_others": list(tickets.others_only),
             "suggestions": [  # every one: the Markdown names the first PREFIXES_SHOWN
                 {
                     "prefix": s.project,
@@ -111,7 +121,7 @@ def report_data(report: Report) -> dict[str, object]:
             }
             for repo, last in report.refreshed
         ],
-        "caveats": caveats(report),
+        "caveats": [printable(line) for line in caveats(report)],  # as the Markdown prints
     }
 
 
@@ -172,6 +182,7 @@ def _commit(report: Report, rc: RepoCommits, commit: RawCommit) -> dict[str, obj
         "url": report.links.commit_url(rc.repo.path, commit.sha) or None,
         "copies": list(rc.copies.get(commit.sha, ())),
         "delivered_via": via.ref if via is not None else None,
+        "squash_merge": commit.sha in rc.lines,  # counted as code: its lines are its delivery's
     }
 
 
@@ -192,6 +203,7 @@ def _not_pushed(report: Report) -> list[dict[str, object]]:
                     "day": c.author_day.isoformat(),
                     "subject": c.subject,
                     "where": _WHERE[rc.reach[c.sha]],
+                    "copies": list(rc.copies.get(c.sha, ())),
                 }
                 for c in rc.local_only
             ],
@@ -202,7 +214,9 @@ def _not_pushed(report: Report) -> list[dict[str, object]]:
 
 def _delivery(report: Report, rc: RepoCommits, d: Delivery) -> dict[str, object]:
     """A merge request or pull request merged in the period: yours, or one you merged for
-    someone else."""
+    someone else. Colleagues appear no more than in the Markdown: the day a request was merged,
+    never the merge's time (the merger's local time and time zone), and no source branch (named
+    by whoever opened the request)."""
     return {
         "repository": rc.repo.name,
         "path": str(rc.repo.path),
@@ -210,10 +224,8 @@ def _delivery(report: Report, rc: RepoCommits, d: Delivery) -> dict[str, object]
         "number": d.number,
         "ref": d.ref,
         "title": d.title,
-        "branch": d.branch or None,
         "merge_sha": d.merge.sha,
-        "merged_at": d.merge.author_date.isoformat(),
-        "merged_on": d.merged_on.isoformat(),
+        "merged_on": d.merged_on.isoformat(),  # the day only, as the Markdown: see the docstring
         "yours": d.is_yours,
         "role": d.role,
         "merged_by": _merged_by(d),

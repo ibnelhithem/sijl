@@ -14,7 +14,7 @@ total equals the Markdown's. Like the report, it is made on your computer and se
 
 ## What is in it
 
-One JSON object. Its parts, in the order the Markdown shows them:
+One JSON object (its keys are written in alphabetical order). Its parts:
 
 - **`schema_version`**, **`sijl_version`**, **`generated_on`** — which shape this is (see
   *Versions* below), which Sijl wrote it, and the day it was made.
@@ -29,17 +29,27 @@ One JSON object. Its parts, in the order the Markdown shows them:
   as written, its kind, and its link when it has one.
 - **`not_pushed`** — your commits on no remote branch, counted in no other number.
 - **`deliveries`** — your merge requests and pull requests merged in the period, then the ones
-  you merged for others: number, title, merge date, who merged it (`null` for a GitHub squash
-  merge, whose merger is not recorded), commits, tickets and link.
+  you merged for others: number, title, the day it was merged, who merged it (`null` for a
+  GitHub squash merge, whose merger is not recorded), commits, tickets and link.
 - **`tickets`** — your Jira projects, every ticket with its counts and link (when
   [`jira.base_url`](configuration.md#links-to-your-jira-jirabase_url) is set), and **every**
-  prefix that looks like a project key but is not yours: the Markdown names the first 10.
+  prefix that looks like a project key but is not yours, every id refused as a ticket key, and
+  the tickets named only by merge requests: where the Markdown names the first 10 of a list, the
+  JSON lists all of it.
 - **`quiet_repositories`**, **`not_scanned`**, **`not_searched`**, **`refreshed`** — what was read
   without a commit of yours, what was not read and why, and how old each remote's picture is.
-- **`caveats`** — the report's *Caveats*, line by line, as Markdown: everything the report left
-  out and why, so nothing is lost on the way.
+- **`caveats`** — the report's *Caveats*, line by line, as Markdown exactly as the report prints
+  them: everything the report left out and why, so nothing is lost on the way.
 
 Not in it: *Highlights*, which the Markdown picks from the data above by a fixed rule.
+
+### What it shows that the Markdown does not
+
+The JSON is as private as the report it comes from, with two additions about **you**: the exact
+time of each of your commits (the Markdown shows the day) and of your last `git fetch` in each
+repository. About colleagues it shows no more than the Markdown: for a request they merged or
+you merged for them, the day only — never the time or time zone of their merge — and no branch
+names.
 
 ### How values are written
 
@@ -47,10 +57,12 @@ Not in it: *Highlights*, which the Markdown picks from the data above by a fixed
   days as `2026-05-04`, months as `2026-05`.
 - SHAs are full (40 characters, or 64 for SHA-256 repositories).
 - `null` means "none" or "not recorded", and each field's description says which.
-- Text from your repositories — subjects, titles, branch and folder names — is kept **exactly as
+- Text from your repositories — subjects, titles, folder names — is kept **exactly as
   written**. Anything a terminal would act on (escape sequences, invisible characters) is written
-  as a `\uNNNN` escape, so printing the file is safe, and any JSON reader gives back the exact
-  text.
+  as a `\uNNNN` escape, so printing the file is safe, and a JSON reader gives back the exact
+  text. A folder name that is not UTF-8 is the one exception: its odd bytes come out as escapes
+  of half a character (`\udcXX`), which Python reads back exactly but some other readers replace
+  or refuse.
 - Keys are sorted and indented by two spaces, so two files of the same report are the same, and
   a diff of two periods is readable.
 
@@ -74,8 +86,10 @@ wrote it.
 
 - a **new field** keeps `schema_version`: a program reading the JSON should ignore fields it
   does not know;
-- a field **renamed, removed or given another type** raises it, only in a major release of
-  Sijl, with a line in the CHANGELOG naming the field.
+- a field **renamed, removed or given another type** raises it — and so does a field whose
+  values are a fixed list (`role`, `squash`, `where`…) gaining or losing a value, since a
+  program may expect only the values it knows — only in a major release of Sijl, with a line in
+  the CHANGELOG naming the field.
 
 So a script that checks `schema_version == 1` keeps working until a release says otherwise.
 
@@ -88,10 +102,10 @@ Paths use `.` for a field inside an object and `[]` for each item of a list:
 
 | Field | Type | What it is |
 |---|---|---|
-| `schema_version` | always 1 | The shape of this JSON: raised only when a field is renamed, removed or given another type. |
+| `schema_version` | always 1 | The shape of this JSON: raised only when a field is renamed, removed, given another type or new values (an enum). |
 | `sijl_version` | string | The Sijl that wrote it. |
 | `generated_on` | string | YYYY-MM-DD. |
-| `person` | string | Whose work: the name of most of the commits, or the first email. |
+| `person` | string | Whose work: `person.name` when set, else the name on most of the commits, else the first email. |
 | `emails` | list | The addresses counted as yours, sorted. |
 | `emails[]` | string | An address. |
 | `period` | object | The period, both days included. |
@@ -130,7 +144,7 @@ Paths use `.` for a field inside an object and `[]` for each item of a list:
 | `kinds[].commits` | integer | Counted commits of that kind. |
 | `categories` | list | Every review category, zeros included. |
 | `categories[]` | object | A category. |
-| `categories[].category` | string | A review category (`categories.*`). |
+| `categories[].category` | string | One of the fixed review categories: feature, fix, quality, docs, tooling or other. |
 | `categories[].commits` | integer | Counted commits in it. |
 | `areas` | list | Non-standard prefixes, most first, then by name. |
 | `areas[]` | object | An area. |
@@ -158,6 +172,7 @@ Paths use `.` for a field inside an object and `[]` for each item of a list:
 | `repositories[].commits[].copies` | list | The SHAs of rebased or cherry-picked copies counted as this one. |
 | `repositories[].commits[].copies[]` | string | A full SHA. |
 | `repositories[].commits[].delivered_via` | string or null | The squash merge that delivered it (`#12`); null if none. |
+| `repositories[].commits[].squash_merge` | boolean | It is a GitHub squash merge counted as code: its lines are on its delivery (`deliveries[]`, the same `merge_sha`). |
 | `not_pushed` | list | Your commits on no remote branch, by repository, the most first: counted in no other number. |
 | `not_pushed[]` | object | A repository with commits not pushed. |
 | `not_pushed[].name` | string | Its folder name. |
@@ -168,7 +183,9 @@ Paths use `.` for a field inside an object and `[]` for each item of a list:
 | `not_pushed[].commits[].date` | string | The author date, ISO 8601 with the author's own UTC offset. |
 | `not_pushed[].commits[].day` | string | The author day, YYYY-MM-DD. |
 | `not_pushed[].commits[].subject` | string | The subject, exactly as written. |
-| `not_pushed[].commits[].where` | one of `"local_branch"`, `"worktree"` | On a local branch (or tag), or only in a linked worktree. |
+| `not_pushed[].commits[].where` | one of `"local_branch"`, `"worktree"` | On a local branch, a tag or the main checkout, or only in a detached linked worktree (`--include-worktrees`). |
+| `not_pushed[].commits[].copies` | list | The SHAs of rebased or cherry-picked copies counted as this one. |
+| `not_pushed[].commits[].copies[]` | string | A full SHA. |
 | `deliveries` | list | Yours first, then the ones you merged for others. |
 | `deliveries[]` | object | A merge request or pull request merged in the period: yours, or one you merged for someone else. |
 | `deliveries[].repository` | string | The repository's folder name. |
@@ -177,16 +194,14 @@ Paths use `.` for a field inside an object and `[]` for each item of a list:
 | `deliveries[].number` | integer | Its number on the forge. |
 | `deliveries[].ref` | string | As the forge writes it: `!42` on GitLab, `#12` on GitHub. |
 | `deliveries[].title` | string | Its title, exactly as written; "" when the merge commit has none. |
-| `deliveries[].branch` | string or null | The source branch the merge commit names; null when it names none. |
 | `deliveries[].merge_sha` | string | The merge commit (or the squash commit). |
-| `deliveries[].merged_at` | string | The merge commit's author date, ISO 8601 with its offset. |
 | `deliveries[].merged_on` | string | The day it was merged, YYYY-MM-DD. |
 | `deliveries[].yours` | boolean | You wrote it (true) or merged it for someone else (false). |
 | `deliveries[].role` | one of `"author"`, `"merger"`, `"both"` | You wrote it, merged it, or both. |
 | `deliveries[].merged_by` | one of `"you"`, `"colleague"`, `null` | Who merged it; null for a GitHub squash merge: not recorded. |
 | `deliveries[].squash` | one of `"linked"`, `"promoted"`, `"unlinked"`, `null` | How a GitHub squash merge was counted; null for a merge. |
-| `deliveries[].commits` | integer | The commits it merged, merge commits not counted. |
-| `deliveries[].your_commits` | integer | Of those, the ones you wrote (a squash merge: the ones linked to it). |
+| `deliveries[].commits` | integer | The commits it merged, merge commits not counted; a GitHub squash merge counted as code (`promoted`, `unlinked`) is 1, the squash itself. |
+| `deliveries[].your_commits` | integer | Of those, the ones you wrote; a squash merge `linked` to your commits: how many are linked to it. |
 | `deliveries[].lines` | object or null | A squash merge counted as code: its lines; null otherwise, or when they could not be read. |
 | `deliveries[].lines.added` | integer | Lines added. |
 | `deliveries[].lines.removed` | integer | Lines removed. |
@@ -195,8 +210,18 @@ Paths use `.` for a field inside an object and `[]` for each item of a list:
 | `deliveries[].tickets[]` | string | `PROJ-123`. |
 | `deliveries[].url` | string or null | Its page on GitHub or GitLab; null when it has none. |
 | `tickets` | object | Tickets of `jira.projects`. |
-| `tickets.projects` | list | `jira.projects`, as configured. |
+| `tickets.projects` | list | `jira.projects`, sorted, each once. |
 | `tickets.projects[]` | string | A project key. |
+| `tickets.outside` | integer | Counted commits naming a key of a project not in `jira.projects`. |
+| `tickets.refused` | list | Ids that only look like ticket keys (standards, versions, parts of longer ids), never counted as tickets; every one, most first. |
+| `tickets.refused[]` | object | An id. |
+| `tickets.refused[].id` | string | As written: `ISO-9001`, `UTF-8`. |
+| `tickets.refused[].commits` | integer | Counted commits naming it. |
+| `tickets.refused_commits` | integer | Counted commits naming at least one refused id. |
+| `tickets.only_in_your_requests` | list | Tickets named only by your merge requests and pull requests, by no counted commit. |
+| `tickets.only_in_your_requests[]` | string | `PROJ-123`. |
+| `tickets.only_in_requests_for_others` | list | Tickets named only by requests you merged for colleagues: not counted as yours. |
+| `tickets.only_in_requests_for_others[]` | string | `PROJ-123`. |
 | `tickets.rows` | list | Every ticket of those projects your work names, as *Tickets* lists them. |
 | `tickets.rows[]` | object | A ticket. |
 | `tickets.rows[].key` | string | `PROJ-123`. |
@@ -215,12 +240,12 @@ Paths use `.` for a field inside an object and `[]` for each item of a list:
 | `quiet_repositories[]` | object | A repository. |
 | `quiet_repositories[].name` | string | Its folder name. |
 | `quiet_repositories[].path` | string | Its folder. |
-| `not_scanned` | list | Repositories found but not read, and why. |
-| `not_scanned[]` | object | A folder and why it was not read. |
+| `not_scanned` | list | Repositories found but not read, and folders named with no repository inside, and why. |
+| `not_scanned[]` | object | A folder and why it was not read or searched. |
 | `not_scanned[].path` | string | The folder. |
 | `not_scanned[].reason` | string | Why, in the words the report's Caveats use. |
 | `not_searched` | list | Folders not searched, by rule (hidden, dependency and build folders). |
-| `not_searched[]` | object | A folder and why it was not read. |
+| `not_searched[]` | object | A folder and why it was not read or searched. |
 | `not_searched[].path` | string | The folder. |
 | `not_searched[].reason` | string | Why, in the words the report's Caveats use. |
 | `refreshed` | list | When each repository read last refreshed its remote branches (`git fetch`). |
@@ -231,7 +256,7 @@ Paths use `.` for a field inside an object and `[]` for each item of a list:
 | `refreshed[].unknown` | string or null | Why it is unknown; null when known. |
 | `refreshed[].out_of_date` | boolean | Older than `scan.stale_after`, or unknown with remote branches. |
 | `caveats` | list | The report's Caveats lines: what it left out and why. |
-| `caveats[]` | string | A line, as Markdown. |
+| `caveats[]` | string | A line, as Markdown, exactly as the report prints it. |
 <!-- end of the generated list -->
 
 ## Related

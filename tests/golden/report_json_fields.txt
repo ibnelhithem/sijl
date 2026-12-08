@@ -69,6 +69,7 @@ repositories[].commits[].url	string|null
 repositories[].commits[].copies	array
 repositories[].commits[].copies[]	string
 repositories[].commits[].delivered_via	string|null
+repositories[].commits[].squash_merge	boolean
 not_pushed	array
 not_pushed[]	object
 not_pushed[].name	string
@@ -80,6 +81,8 @@ not_pushed[].commits[].date	string
 not_pushed[].commits[].day	string
 not_pushed[].commits[].subject	string
 not_pushed[].commits[].where	 "local_branch","worktree"
+not_pushed[].commits[].copies	array
+not_pushed[].commits[].copies[]	string
 deliveries	array
 deliveries[]	object
 deliveries[].repository	string
@@ -88,9 +91,7 @@ deliveries[].forge	 "gitlab","github"
 deliveries[].number	integer
 deliveries[].ref	string
 deliveries[].title	string
-deliveries[].branch	string|null
 deliveries[].merge_sha	string
-deliveries[].merged_at	string
 deliveries[].merged_on	string
 deliveries[].yours	boolean
 deliveries[].role	 "author","merger","both"
@@ -108,6 +109,16 @@ deliveries[].url	string|null
 tickets	object
 tickets.projects	array
 tickets.projects[]	string
+tickets.outside	integer
+tickets.refused	array
+tickets.refused[]	object
+tickets.refused[].id	string
+tickets.refused[].commits	integer
+tickets.refused_commits	integer
+tickets.only_in_your_requests	array
+tickets.only_in_your_requests[]	string
+tickets.only_in_requests_for_others	array
+tickets.only_in_requests_for_others[]	string
 tickets.rows	array
 tickets.rows[]	object
 tickets.rows[].key	string

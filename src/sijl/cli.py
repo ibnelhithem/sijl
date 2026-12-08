@@ -408,7 +408,7 @@ def report(
         typer.Option(
             "--format",
             help="markdown (the default), or json: the same report as data, every number, "
-            "commit, delivery and ticket, with a versioned schema (docs/export.md).",
+            "commit, delivery and ticket, with a versioned schema that ships with Sijl.",
             show_default=False,
         ),
     ] = "markdown",
