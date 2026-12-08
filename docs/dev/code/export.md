@@ -56,7 +56,9 @@ the JSON as a diff.
 
 `tests/jsonschema_lite.py` applies `type`, `properties`, `required`, `additionalProperties`,
 `items`, `enum`, `const` and `$ref`, and nothing else; `unknown_keywords()` makes a test fail
-the day the schema uses another keyword (`format`, `pattern`, `anyOf`…), so no rule is skipped
+the day the schema uses another keyword (`format`, `pattern`, `anyOf`…) or a form of a known
+one it does not apply (`additionalProperties` as a schema, `items` as a boolean; nested ones
+included), so no rule is skipped
 silently. A nullable object is written `"type": ["object", "null"]` with its properties:
 `properties` and `required` apply only to objects, in JSON Schema and here. `jsonschema` would
 bring a compiled package (`rpds-py`) into the dev dependencies for this one use (ADR 0010).
@@ -70,5 +72,9 @@ bring a compiled package (`rpds-py`) into the dev dependencies for this one use 
   the schema's `const` together, and name the field in the CHANGELOG.
 - **Text from repositories** goes in as it is: `text.json_text()` escapes what a terminal acts
   on. Never pre-escape for Markdown here.
-- **No cap**: the JSON lists what the Markdown cuts (every suggested prefix). A list that must
+- **Colleagues no more than in the Markdown**: a delivery's day, never its merge time (the
+  merger's local time and time zone), no source branch. Check a new field against that.
+- **Caveats exactly as printed**: `printable()` on each line, as the Markdown report does.
+- **No cap**: the JSON lists what the Markdown cuts (suggested prefixes, refused ids, tickets
+  named only by merge requests). A list that must
   be cut needs a count beside it and a caveat, as in the Markdown.
