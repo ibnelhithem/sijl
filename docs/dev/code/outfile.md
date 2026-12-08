@@ -12,6 +12,8 @@ places(repos, git)              → [Place]   each repository's work trees and g
 check(given, places, cwd=…)     → None; OutRefused, or OSError (a missing folder, say)
 write(given, text, places, cwd=…)                       decides again, then writes
 open_folder(folder)             → (fd, identities)      the same walk, for configedit.py
+check_new(given, places, cwd=…, flag=…)    → None, or OutRefused: the rules, and no such name yet
+create_new(given, places, cwd=…, flag=…)   → an open binary file, made O_EXCL | O_NOFOLLOW, 0600
 _looked_at(fd, path)            → _Folder   five lstats in each folder walked: git dir? work tree?
 ```
 
@@ -93,6 +95,17 @@ the check and the write lands on the second decision. The file is a new temporar
 opened folder (`O_CREAT | O_EXCL | O_NOFOLLOW`, 0600 while written, 0644 when done, `fsync`),
 then `os.replace()` over the name, which replaces a link or a hard link at that name rather
 than writing through it.
+
+### A new file, never an existing one (`sijl ask --preview-file`, issue #3)
+
+`check_new()` and `create_new()` take the same decision as `--out` (`_decide()`, with `flag` in
+every message) and add one rule: nothing may exist at that name yet — a file, a link, a dangling
+link, a hard link or a folder. `check_new()` runs before the scan (with no places) and again with
+every repository found; `create_new()` decides a third time on the folder it opens, then creates
+the file there with `O_CREAT | O_EXCL | O_NOFOLLOW` and mode 0600, so a name that appeared since
+the check is refused (`FileExistsError` becomes `OutRefused`), and a link at the name is never
+followed. It returns the open file: the caller (`cli._KeptRequests`) appends every request to
+the very file created and never reopens it by name. [ADR 0011](../decisions/0011-keep-the-requests-sent.md).
 
 ## What a change must keep
 
