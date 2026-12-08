@@ -3,8 +3,10 @@
 The report's JSON is checked against `src/sijl/schemas/report.schema.json` without a new
 dependency (`jsonschema` brings a compiled package). `unknown_keywords()` lists every keyword
 this module does not apply, so a test fails the day the schema uses one: no rule is skipped
-silently. Semantics follow JSON Schema 2020-12 for these keywords; a boolean is never an
-integer, as in JSON.
+silently. That includes the forms of a known keyword it does not apply: `additionalProperties`
+other than `false`, and `items` other than a schema object. Semantics follow JSON Schema 2020-12
+for these keywords: a boolean is never an integer, and `const` and `enum` compare nested values
+by their JSON type. One difference, stricter: a whole-number float (`1.0`) is not an integer.
 """
 
 from __future__ import annotations
@@ -31,12 +33,21 @@ def subschemas(schema: dict) -> Iterator[dict]:
     for name in ("properties", "$defs"):
         for inner in schema.get(name, {}).values():
             yield from subschemas(inner)
-    if isinstance(schema.get("items"), dict):
-        yield from subschemas(schema["items"])
+    for name in ("items", "additionalProperties"):
+        if isinstance(schema.get(name), dict):
+            yield from subschemas(schema[name])
 
 
 def unknown_keywords(schema: dict) -> set[str]:
-    return {key for s in subschemas(schema) for key in s} - APPLIED - NOT_RULES
+    """Every keyword, or form of one, that `errors()` would not apply."""
+    found: set[str] = set()
+    for part in subschemas(schema):
+        found |= set(part) - APPLIED - NOT_RULES
+        if "additionalProperties" in part and part["additionalProperties"] is not False:
+            found.add("additionalProperties other than false")
+        if "items" in part and not isinstance(part["items"], dict):
+            found.add("items other than a schema object")
+    return found
 
 
 def errors(value: object, schema: dict, root: dict | None = None, at: str = "$") -> list[str]:
@@ -71,4 +82,11 @@ def errors(value: object, schema: dict, root: dict | None = None, at: str = "$")
 
 
 def _same(a: object, b: object) -> bool:
-    return type(a) is type(b) and a == b
+    """JSON equality: the same type at every level (`True` is not `1`, nested either)."""
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b, strict=True))
+    return a == b
