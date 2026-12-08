@@ -32,7 +32,7 @@ import tempfile
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import Annotated, BinaryIO, NoReturn
 
 import typer
 
@@ -57,7 +57,7 @@ from sijl.discover import discover, listing_json, render_listing
 from sijl.export import report_json
 from sijl.git import GitError, GitRunner, SshRunner
 from sijl.identity import IdentitySet
-from sijl.outfile import OutRefused, Place, places
+from sijl.outfile import OutRefused, Place, check_new, create_new, places
 from sijl.outfile import check as check_out
 from sijl.outfile import write as write_out
 from sijl.redact import Redactor
@@ -1178,6 +1178,47 @@ class _PreviewFiles:
         atexit.unregister(self.remove)
 
 
+class _KeptRequests:
+    """`sijl ask --preview-file` (issue #3, ADR 0011): every request of the command kept in the
+    one new file the user named — the same bytes `_PreviewFiles` holds, short requests too. The
+    file is made at the first request (`outfile.create_new()`: the `--out` rules, exclusively,
+    owner-only 0600) and kept open, so each later request is appended to the very file made,
+    after a heading line, never to a file reopened by name; each is flushed to disk before its
+    preview is shown. It is the user's: never removed. A file that cannot be made or written is
+    an AiError, as for `_PreviewFiles`: nothing is sent."""
+
+    FLAG = "--preview-file"
+
+    def __init__(self, given: Path, found: list[Place]) -> None:
+        self._given, self._found = given, found
+        self._file: BinaryIO | None = None
+        self._count = 0
+
+    def __call__(self, text: str) -> str:
+        try:
+            if self._file is None:
+                self._file = create_new(self._given, self._found, cwd=Path.cwd(), flag=self.FLAG)
+            heading = f"───── request {self._count + 1} ─────\n" if self._count else ""
+            self._file.write((heading + text).encode("utf-8"))
+            self._file.flush()
+            os.fsync(self._file.fileno())
+        except (OSError, OutRefused) as exc:
+            why = str(exc) if isinstance(exc, OutRefused) else exc.strerror or str(exc)
+            raise ai.AiError(f"could not keep the request ({why}): nothing was sent") from exc
+        self._count += 1
+        return f"{self._given}, request {self._count}"
+
+    def close(self) -> None:
+        if self._file is not None:
+            self._file.close()
+            self._file = None
+
+
+def _check_kept(given: Path, found: list[Place]) -> None:
+    """`--preview-file` may be made: the `--out` rules and no file of that name, or exit 2."""
+    _out(lambda: check_new(given, found, cwd=Path.cwd(), flag=_KeptRequests.FLAG), given)
+
+
 def _next_question() -> str | None:
     """The next question of an interactive session, read like `_ask()` reads its answer: asked on
     stderr, one line from stdin. An empty line or the end of input ends the session (None)."""
@@ -1333,6 +1374,14 @@ def ask_command(
     include_worktrees: WorktreesOption = None,
     dedupe: DedupeOption = None,
     jira_project: JiraOption = None,
+    preview_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--preview-file",
+            help="Also keep every request in this new file, written before you are asked: it "
+            "holds your evidence exactly as sent. Never overwritten; the --out rules apply.",
+        ),
+    ] = None,
     config: ConfigOption = None,
 ) -> None:
     """Ask Claude about your period, and check the ids its answer cites.
@@ -1365,8 +1414,16 @@ def ask_command(
     if claude is None:
         _ai_failed(f"AI is off: {state.reason}.", question or "", flags=given)
     previews = _PreviewFiles()
+    keep_at = preview_file.expanduser() if preview_file is not None else None
+    kept: _KeptRequests | None = None
     try:
+        if keep_at is not None:  # what is on disk, and no file there yet: before any scan
+            _check_kept(keep_at, [])
         summary = _summary(loaded)
+        if keep_at is not None:  # and every repository found, read or not (#49)
+            found = places(summary.discovered, GitRunner())
+            _check_kept(keep_at, found)
+            kept = _KeptRequests(keep_at, found)
         try:  # everyone in the scanned repositories' history, as `digest` does
             redactor = (
                 digests.redactor_for(summary, git=GitRunner()) if settings.ai_redact else None
@@ -1385,7 +1442,8 @@ def ask_command(
             sender=claude,
             show=_to_stderr,
             confirm=_ask if settings.ai_confirm else None,
-            save=previews,
+            save=previews if kept is None else None,
+            keep=kept,
         )
         chat = asking.Conversation(
             session=session,
@@ -1402,5 +1460,7 @@ def ask_command(
     finally:
         claude.close()
         previews.remove()
+        if kept is not None:
+            kept.close()
     if code:  # 5 fails closed: the answer was shown, every unknown id marked
         raise typer.Exit(code)

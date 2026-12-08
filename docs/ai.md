@@ -137,7 +137,8 @@ cache". Claude also sees the earlier questions and answers, so "and in June?" wo
 
 **Useful options:** `--answer-limit 8000` (a shorter longest answer, and a lower cost ceiling),
 `--max-chars 100000` (send less evidence: what does not fit is left out and the preview says how
-much), `--yes` (do not ask; the preview is still shown), `--no-ai` (show the Tier 1 route
+much), `--yes` (do not ask; the preview is still shown), `--preview-file FILE` (also keep every
+request in a new file; see *Keeping what was sent* below), `--no-ai` (show the Tier 1 route
 instead).
 
 ## What is sent, and when
@@ -191,6 +192,34 @@ codes included, so read it with an editor or `less`, not `cat` — between Sijl'
 Only you can read it, and it is deleted when the command ends — also if the command is stopped
 (Ctrl-C, Ctrl-\\, `kill`), its terminal closed, or the program reading its output gone
 (`sijl ask … | head`) — so your evidence does not linger.
+
+### Keeping what was sent: `--preview-file`
+
+Without it, no copy of a request outlives the command. When you want to keep exactly what Claude
+was given — to read it later, compare two runs, or show what an AI tool received — name a new
+file for it:
+
+```sh
+sijl ask "What did I deliver in Q3?" --preview-file ~/ai/q3-request.txt
+```
+
+- **It holds your evidence**, exactly as it is sent: your commit subjects, titles, repository
+  names and ticket keys, with colleagues redacted as the request is. Keep it where you would keep
+  the report, and delete it when you no longer need it. Sijl never picks a place for it.
+- **It is written before you are asked.** Each request is in the file, flushed to disk, before its
+  preview is shown and before "Send this to Claude?": so it is there when you answer no, and when
+  `--yes` sends at once.
+- **Every request of the command.** A short request is still shown whole on screen, followed by
+  `Kept in ~/ai/q3-request.txt, request 1: 312 lines, 21,045 bytes, sha256 …`; a long one is
+  summarised with the file's name instead of a temporary file (no temporary copy is made). In an
+  interactive session each follow-up is added to the same file after a line
+  `───── request 2 ─────`, and the screen gives that request's own sha256. With one request,
+  `sha256sum` on the file prints the sha256 the screen showed.
+- **A new file, yours alone.** It is created readable by you alone, and an existing file is never
+  overwritten, not even through a link: name a file that does not exist yet (exit code 2
+  otherwise, before anything is read). It follows the rules of the report's `--out` (see
+  [Where `--out` writes](report.md#where---out-writes)): never into git's own files, and inside a
+  repository only by its full path.
 
 Only `y` or `yes` sends. One yes covers the rest of that command — in interactive mode you are
 asked once, before the first question, and every later question is still shown before it goes.
