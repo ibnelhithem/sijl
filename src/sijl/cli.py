@@ -54,6 +54,7 @@ from sijl.config import (
 )
 from sijl.configedit import Edit, EditRefused
 from sijl.discover import discover, listing_json, render_listing
+from sijl.export import report_json
 from sijl.git import GitError, GitRunner, SshRunner
 from sijl.identity import IdentitySet
 from sijl.outfile import OutRefused, Place, places
@@ -361,7 +362,7 @@ def report(
     ] = None,
     out: Annotated[
         Path | None,
-        typer.Option("--out", help="Write the Markdown to this file instead of stdout."),
+        typer.Option("--out", help="Write the report to this file instead of stdout."),
     ] = None,
     include_worktrees: Annotated[
         bool | None,
@@ -402,15 +403,26 @@ def report(
             "then send your report's data to any address: only for a template you trust.",
         ),
     ] = False,
+    output_format: Annotated[
+        str,
+        typer.Option(
+            "--format",
+            help="markdown (the default), or json: the same report as data, every number, "
+            "commit, delivery and ticket, with a versioned schema that ships with Sijl.",
+            show_default=False,
+        ),
+    ] = "markdown",
     config: ConfigOption = None,
 ) -> None:
     """Summarise the commits you authored in a period, as Markdown.
 
     It needs the email addresses you commit with, a folder to search (or a repository) and a
     period: give them as flags, or set them once in the config file (`sijl config show` names
-    it). A flag replaces the file's value for one run.
+    it). A flag replaces the file's value for one run. With --format json, the same report is
+    written as data.
 
     Example: sijl report --author-email you@example.com --root ~/code --last 6m --out review.md"""
+    _check_format(output_format, template=template, allow_links=allow_template_links)
     loaded = _load(
         config,
         _scan_flags(root=root, repo=repo, author_email=author_email, since=since, until=until,
@@ -424,16 +436,32 @@ def report(
     scanned = places(summary.discovered, GitRunner()) if target else []  # read or not
     if target is not None:  # never into a repository unless exactly given
         _out(lambda: check_out(target, scanned, cwd=Path.cwd()), target)
-    try:
-        rendered = render_report(summary, custom, allow_links=allow_template_links)
-    except TemplateProblem as exc:  # the user's template: a misspelt field, a refused operation
-        _fail(str(exc), EXIT_USAGE)
+    if output_format == "json":
+        text = report_json(summary)
+    else:
+        try:
+            text = render_report(summary, custom, allow_links=allow_template_links).text
+        except TemplateProblem as exc:  # the user's template: a misspelt field, a refused one
+            _fail(str(exc), EXIT_USAGE)
     if target is None:
-        typer.echo(rendered.text, nl=False)
+        typer.echo(text, nl=False)
         return
     # decided again on the very folder written into: a link swapped in meanwhile changes nothing
-    _out(lambda: write_out(target, rendered.text, scanned, cwd=Path.cwd()), target)
+    _out(lambda: write_out(target, text, scanned, cwd=Path.cwd()), target)
     typer.echo(printable(f"Wrote {out}"), err=True)
+
+
+FORMATS = ("markdown", "json")  # `report --format`
+
+
+def _check_format(output_format: str, *, template: Path | None, allow_links: bool) -> None:
+    """`--format`, and the flags only Markdown has: usage errors before anything is read."""
+    if output_format not in FORMATS:
+        _fail("--format must be markdown or json", EXIT_USAGE)
+    if output_format != "markdown" and template is not None:
+        _fail("--template works only with --format markdown", EXIT_USAGE)
+    if output_format != "markdown" and allow_links:
+        _fail("--allow-template-links works only with --format markdown", EXIT_USAGE)
 
 
 def _out(step: Callable[[], None], target: Path) -> None:

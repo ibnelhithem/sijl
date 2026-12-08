@@ -13,7 +13,7 @@ no accounts to connect, no tracker to fill in, nothing uploaded.
 - **Writes a review-ready Markdown report**: a summary in sentences, highlights, per repository,
   per month, kinds of work, the merge requests and pull requests you delivered, Jira tickets,
   work not pushed yet, and *Caveats* saying what was left out and why. Every commit is linked to
-  GitHub or GitLab.
+  GitHub or GitLab. `--format json` gives the same report as data, with a versioned schema.
 - **Lets you ask an AI about your period** with evidence: `sijl digest` writes a compact file
   with ids to cite for Claude Code or any AI chat; `sijl ask` asks Claude directly and checks
   every id the answer cites against your history.
@@ -199,7 +199,7 @@ the setting) · **3** no repository found · **4** AI is off, failed or gave no 
 
 ## Documentation
 
-[docs/](docs/README.md) — install, configuration, the report, `sijl repos`,
+[docs/](docs/README.md) — install, configuration, the report and its JSON, `sijl repos`,
 `sijl identities`, `sijl digest`, `sijl ask`. Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence

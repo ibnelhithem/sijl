@@ -1,0 +1,917 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Sijl report",
+  "description": "`sijl report --format json`: the report as data (docs/export.md in Sijl's repository). Every object here allows only the fields it lists, so validate a file with the schema of the Sijl that wrote it. Across releases, a new field keeps schema_version (a program should ignore fields it does not know); a field renamed, removed, retyped or given new values raises it.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "description": "The shape of this JSON: raised only when a field is renamed, removed, given another type or new values (an enum)."
+    },
+    "sijl_version": {
+      "type": "string",
+      "description": "The Sijl that wrote it."
+    },
+    "generated_on": {
+      "type": "string",
+      "description": "YYYY-MM-DD."
+    },
+    "person": {
+      "type": "string",
+      "description": "Whose work: `person.name` when set, else the name on most of the commits, else the first email."
+    },
+    "emails": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "An address."
+      },
+      "description": "The addresses counted as yours, sorted."
+    },
+    "period": {
+      "type": "object",
+      "description": "The period, both days included.",
+      "properties": {
+        "start": {
+          "type": "string",
+          "description": "The first day, YYYY-MM-DD."
+        },
+        "end": {
+          "type": "string",
+          "description": "The last day, YYYY-MM-DD."
+        },
+        "description": {
+          "type": "string",
+          "description": "As the report words it: the days, then how it was chosen (`Q4 2026 to date`)."
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "description"
+      ],
+      "additionalProperties": false
+    },
+    "roots": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "A folder."
+      },
+      "description": "The folders searched for repositories."
+    },
+    "totals": {
+      "type": "object",
+      "description": "The headline numbers, as the Markdown report shows them.",
+      "properties": {
+        "commits": {
+          "type": "integer",
+          "description": "Your counted commits: no merges, once across clones and copies."
+        },
+        "active_days": {
+          "type": "integer",
+          "description": "Distinct days with a counted commit."
+        },
+        "repositories": {
+          "type": "integer",
+          "description": "Repositories with counted commits."
+        },
+        "repositories_scanned": {
+          "type": "integer",
+          "description": "Repositories whose history was read."
+        },
+        "quiet_repositories": {
+          "type": "integer",
+          "description": "Repositories read with no counted commit."
+        },
+        "not_pushed": {
+          "type": "integer",
+          "description": "Your commits on no remote branch: in no other number."
+        },
+        "delivered": {
+          "type": "integer",
+          "description": "Your merge requests and pull requests merged in the period."
+        },
+        "delivered_by_you": {
+          "type": "integer",
+          "description": "Of those, the ones you merged yourself."
+        },
+        "delivered_squashed": {
+          "type": "integer",
+          "description": "Of those, GitHub squash merges: who merged is not recorded."
+        },
+        "merged_for_others": {
+          "type": "integer",
+          "description": "Colleagues' requests you merged."
+        },
+        "breaking": {
+          "type": "integer",
+          "description": "Counted commits marked as breaking changes."
+        },
+        "non_conventional": {
+          "type": "integer",
+          "description": "Counted commits without a `prefix: `, counted as `other`."
+        },
+        "tickets": {
+          "type": "integer",
+          "description": "Tickets of `jira.projects` named by your work."
+        },
+        "with_ticket": {
+          "type": "integer",
+          "description": "Counted commits naming at least one of them."
+        },
+        "longest_streak": {
+          "type": "object",
+          "description": "Consecutive weekdays with a commit, weekends neutral.",
+          "properties": {
+            "weekdays": {
+              "type": "integer",
+              "description": "How many weekdays."
+            },
+            "first": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Its first day; null with no commit."
+            },
+            "last": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Its last day; null with no commit."
+            }
+          },
+          "required": [
+            "weekdays",
+            "first",
+            "last"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "commits",
+        "active_days",
+        "repositories",
+        "repositories_scanned",
+        "quiet_repositories",
+        "not_pushed",
+        "delivered",
+        "delivered_by_you",
+        "delivered_squashed",
+        "merged_for_others",
+        "breaking",
+        "non_conventional",
+        "tickets",
+        "with_ticket",
+        "longest_streak"
+      ],
+      "additionalProperties": false
+    },
+    "months": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A month.",
+        "properties": {
+          "month": {
+            "type": "string",
+            "description": "YYYY-MM."
+          },
+          "commits": {
+            "type": "integer",
+            "description": "Counted commits in it."
+          },
+          "active_days": {
+            "type": "integer",
+            "description": "Days with a counted commit in it."
+          }
+        },
+        "required": [
+          "month",
+          "commits",
+          "active_days"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Every month of the period up to the report's day, empty ones too."
+    },
+    "kinds": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A kind.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "feat, fix, docs, … or other."
+          },
+          "commits": {
+            "type": "integer",
+            "description": "Counted commits of that kind."
+          }
+        },
+        "required": [
+          "kind",
+          "commits"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Every kind, zeros included, in the report's order."
+    },
+    "categories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A category.",
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "One of the fixed review categories: feature, fix, quality, docs, tooling or other."
+          },
+          "commits": {
+            "type": "integer",
+            "description": "Counted commits in it."
+          }
+        },
+        "required": [
+          "category",
+          "commits"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Every review category, zeros included."
+    },
+    "areas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "An area.",
+        "properties": {
+          "area": {
+            "type": "string",
+            "description": "A non-standard prefix, as written (`ui`)."
+          },
+          "commits": {
+            "type": "integer",
+            "description": "Counted commits with it."
+          }
+        },
+        "required": [
+          "area",
+          "commits"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Non-standard prefixes, most first, then by name."
+    },
+    "repositories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A repository with counted commits.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its folder name."
+          },
+          "path": {
+            "type": "string",
+            "description": "Its folder."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A project.",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "description": "`host/group/project`."
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Its page."
+                }
+              },
+              "required": [
+                "label",
+                "url"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The GitHub or GitLab projects its commits link to."
+          },
+          "commits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/commit"
+            },
+            "description": "Every counted commit, newest first."
+          }
+        },
+        "required": [
+          "name",
+          "path",
+          "projects",
+          "commits"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The repositories with counted commits, busiest first."
+    },
+    "not_pushed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A repository with commits not pushed.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its folder name."
+          },
+          "path": {
+            "type": "string",
+            "description": "Its folder."
+          },
+          "commits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/local_commit"
+            },
+            "description": "Newest first."
+          }
+        },
+        "required": [
+          "name",
+          "path",
+          "commits"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Your commits on no remote branch, by repository, the most first: counted in no other number."
+    },
+    "deliveries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/delivery"
+      },
+      "description": "Yours first, then the ones you merged for others."
+    },
+    "tickets": {
+      "type": "object",
+      "description": "Tickets of `jira.projects`.",
+      "properties": {
+        "projects": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "A project key."
+          },
+          "description": "`jira.projects`, sorted, each once."
+        },
+        "outside": {
+          "type": "integer",
+          "description": "Counted commits naming a key of a project not in `jira.projects`."
+        },
+        "refused": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "An id.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "As written: `ISO-9001`, `UTF-8`."
+              },
+              "commits": {
+                "type": "integer",
+                "description": "Counted commits naming it."
+              }
+            },
+            "required": [
+              "id",
+              "commits"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Ids that only look like ticket keys (standards, versions, parts of longer ids), never counted as tickets; every one, most first."
+        },
+        "refused_commits": {
+          "type": "integer",
+          "description": "Counted commits naming at least one refused id."
+        },
+        "only_in_your_requests": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "`PROJ-123`."
+          },
+          "description": "Tickets named only by your merge requests and pull requests, by no counted commit."
+        },
+        "only_in_requests_for_others": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "`PROJ-123`."
+          },
+          "description": "Tickets named only by requests you merged for colleagues: not counted as yours."
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "A ticket.",
+            "properties": {
+              "key": {
+                "type": "string",
+                "description": "`PROJ-123`."
+              },
+              "commits": {
+                "type": "integer",
+                "description": "Counted commits naming it."
+              },
+              "deliveries": {
+                "type": "integer",
+                "description": "Your merge requests and pull requests naming it."
+              },
+              "first": {
+                "type": "string",
+                "description": "The first day it is named, YYYY-MM-DD."
+              },
+              "last": {
+                "type": "string",
+                "description": "The last day it is named, YYYY-MM-DD."
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Its Jira page with `jira.base_url`; null without."
+              }
+            },
+            "required": [
+              "key",
+              "commits",
+              "deliveries",
+              "first",
+              "last",
+              "url"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Every ticket of those projects your work names, as *Tickets* lists them."
+        },
+        "suggestions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "A prefix.",
+            "properties": {
+              "prefix": {
+                "type": "string",
+                "description": "`QA`: written like a project key."
+              },
+              "commits": {
+                "type": "integer",
+                "description": "Counted commits naming one of its keys."
+              },
+              "in_position": {
+                "type": "integer",
+                "description": "Of those, the ones naming it where tickets are written (a branch, a scope, a lead)."
+              },
+              "example": {
+                "type": "string",
+                "description": "Its key named most, such as `QA-12`."
+              }
+            },
+            "required": [
+              "prefix",
+              "commits",
+              "in_position",
+              "example"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Every ticket-shaped prefix not in `jira.projects`: none cut."
+        }
+      },
+      "required": [
+        "projects",
+        "outside",
+        "refused",
+        "refused_commits",
+        "only_in_your_requests",
+        "only_in_requests_for_others",
+        "rows",
+        "suggestions"
+      ],
+      "additionalProperties": false
+    },
+    "quiet_repositories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A repository.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its folder name."
+          },
+          "path": {
+            "type": "string",
+            "description": "Its folder."
+          }
+        },
+        "required": [
+          "name",
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Repositories read with no counted commit, by name."
+    },
+    "not_scanned": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/path_reason"
+      },
+      "description": "Repositories found but not read, and folders named with no repository inside, and why."
+    },
+    "not_searched": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/path_reason"
+      },
+      "description": "Folders not searched, by rule (hidden, dependency and build folders)."
+    },
+    "refreshed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A repository read.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its folder name."
+          },
+          "path": {
+            "type": "string",
+            "description": "Its folder."
+          },
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 8601 in UTC; null when unknown."
+          },
+          "unknown": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it is unknown; null when known."
+          },
+          "out_of_date": {
+            "type": "boolean",
+            "description": "Older than `scan.stale_after`, or unknown with remote branches."
+          }
+        },
+        "required": [
+          "name",
+          "path",
+          "at",
+          "unknown",
+          "out_of_date"
+        ],
+        "additionalProperties": false
+      },
+      "description": "When each repository read last refreshed its remote branches (`git fetch`)."
+    },
+    "caveats": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "A line, as Markdown, exactly as the report prints it."
+      },
+      "description": "The report's Caveats lines: what it left out and why."
+    }
+  },
+  "$defs": {
+    "commit": {
+      "type": "object",
+      "description": "A counted commit.",
+      "properties": {
+        "sha": {
+          "type": "string",
+          "description": "The full SHA."
+        },
+        "date": {
+          "type": "string",
+          "description": "The author date, ISO 8601 with the author's own UTC offset."
+        },
+        "day": {
+          "type": "string",
+          "description": "The author day, YYYY-MM-DD, in the author's own time zone."
+        },
+        "subject": {
+          "type": "string",
+          "description": "The subject, exactly as written."
+        },
+        "kind": {
+          "type": "string",
+          "description": "feat, fix, docs, … or other: what counts it in `kinds`."
+        },
+        "area": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A non-standard prefix (`ui` in `ui: …`), counted in `areas`; null if none."
+        },
+        "breaking": {
+          "type": "boolean",
+          "description": "`!` before the colon, or a BREAKING CHANGE footer."
+        },
+        "conventional": {
+          "type": "boolean",
+          "description": "The subject had a `prefix: ` at all."
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The commit's page on GitHub or GitLab; null when it has none."
+        },
+        "copies": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "A full SHA."
+          },
+          "description": "The SHAs of rebased or cherry-picked copies counted as this one."
+        },
+        "delivered_via": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The squash merge that delivered it (`#12`); null if none."
+        },
+        "squash_merge": {
+          "type": "boolean",
+          "description": "It is a GitHub squash merge counted as code: its lines are on its delivery (`deliveries[]`, the same `merge_sha`)."
+        }
+      },
+      "required": [
+        "sha",
+        "date",
+        "day",
+        "subject",
+        "kind",
+        "area",
+        "breaking",
+        "conventional",
+        "url",
+        "copies",
+        "delivered_via",
+        "squash_merge"
+      ],
+      "additionalProperties": false
+    },
+    "local_commit": {
+      "type": "object",
+      "description": "A commit of yours on no remote branch.",
+      "properties": {
+        "sha": {
+          "type": "string",
+          "description": "The full SHA."
+        },
+        "date": {
+          "type": "string",
+          "description": "The author date, ISO 8601 with the author's own UTC offset."
+        },
+        "day": {
+          "type": "string",
+          "description": "The author day, YYYY-MM-DD."
+        },
+        "subject": {
+          "type": "string",
+          "description": "The subject, exactly as written."
+        },
+        "where": {
+          "enum": [
+            "local_branch",
+            "worktree"
+          ],
+          "description": "On a local branch, a tag or the main checkout, or only in a detached linked worktree (`--include-worktrees`)."
+        },
+        "copies": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "A full SHA."
+          },
+          "description": "The SHAs of rebased or cherry-picked copies counted as this one."
+        }
+      },
+      "required": [
+        "sha",
+        "date",
+        "day",
+        "subject",
+        "where",
+        "copies"
+      ],
+      "additionalProperties": false
+    },
+    "delivery": {
+      "type": "object",
+      "description": "A merge request or pull request merged in the period: yours, or one you merged for someone else.",
+      "properties": {
+        "repository": {
+          "type": "string",
+          "description": "The repository's folder name."
+        },
+        "path": {
+          "type": "string",
+          "description": "The repository's folder."
+        },
+        "forge": {
+          "enum": [
+            "gitlab",
+            "github"
+          ],
+          "description": "A GitLab merge request or a GitHub pull request."
+        },
+        "number": {
+          "type": "integer",
+          "description": "Its number on the forge."
+        },
+        "ref": {
+          "type": "string",
+          "description": "As the forge writes it: `!42` on GitLab, `#12` on GitHub."
+        },
+        "title": {
+          "type": "string",
+          "description": "Its title, exactly as written; \"\" when the merge commit has none."
+        },
+        "merge_sha": {
+          "type": "string",
+          "description": "The merge commit (or the squash commit)."
+        },
+        "merged_on": {
+          "type": "string",
+          "description": "The day it was merged, YYYY-MM-DD."
+        },
+        "yours": {
+          "type": "boolean",
+          "description": "You wrote it (true) or merged it for someone else (false)."
+        },
+        "role": {
+          "enum": [
+            "author",
+            "merger",
+            "both"
+          ],
+          "description": "You wrote it, merged it, or both."
+        },
+        "merged_by": {
+          "enum": [
+            "you",
+            "colleague",
+            null
+          ],
+          "description": "Who merged it; null for a GitHub squash merge: not recorded."
+        },
+        "squash": {
+          "enum": [
+            "linked",
+            "promoted",
+            "unlinked",
+            null
+          ],
+          "description": "How a GitHub squash merge was counted; null for a merge."
+        },
+        "commits": {
+          "type": "integer",
+          "description": "The commits it merged, merge commits not counted; a GitHub squash merge counted as code (`promoted`, `unlinked`) is 1, the squash itself."
+        },
+        "your_commits": {
+          "type": "integer",
+          "description": "Of those, the ones you wrote; a squash merge `linked` to your commits: how many are linked to it."
+        },
+        "lines": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "added": {
+              "type": "integer",
+              "description": "Lines added."
+            },
+            "removed": {
+              "type": "integer",
+              "description": "Lines removed."
+            },
+            "binary": {
+              "type": "integer",
+              "description": "Binary files changed: they have no lines."
+            }
+          },
+          "required": [
+            "added",
+            "removed",
+            "binary"
+          ],
+          "additionalProperties": false,
+          "description": "A squash merge counted as code: its lines; null otherwise, or when they could not be read."
+        },
+        "tickets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "`PROJ-123`."
+          },
+          "description": "Keys of `jira.projects` in its branch, title and message, sorted."
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its page on GitHub or GitLab; null when it has none."
+        }
+      },
+      "required": [
+        "repository",
+        "path",
+        "forge",
+        "number",
+        "ref",
+        "title",
+        "merge_sha",
+        "merged_on",
+        "yours",
+        "role",
+        "merged_by",
+        "squash",
+        "commits",
+        "your_commits",
+        "lines",
+        "tickets",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "path_reason": {
+      "type": "object",
+      "description": "A folder and why it was not read or searched.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The folder."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why, in the words the report's Caveats use."
+        }
+      },
+      "required": [
+        "path",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "sijl_version",
+    "generated_on",
+    "person",
+    "emails",
+    "period",
+    "roots",
+    "totals",
+    "months",
+    "kinds",
+    "categories",
+    "areas",
+    "repositories",
+    "not_pushed",
+    "deliveries",
+    "tickets",
+    "quiet_repositories",
+    "not_scanned",
+    "not_searched",
+    "refreshed",
+    "caveats"
+  ],
+  "additionalProperties": false
+}

@@ -16,6 +16,9 @@ How to install Sijl, set it up and read what it gives you. Start with the
   tickets, deliveries, links, your own template, and where `--out` may write.
 - [The fields a template can read](template-fields.md) — every name your own template can use,
   its kind and the version that added it, and how the list is versioned.
+- [The report as data — `sijl report --format json`](export.md) — the same report as JSON for a
+  spreadsheet or a script: what it holds, how values are written, every field, and how its
+  `schema_version` changes.
 - [Asking Claude Code with the digest — `sijl digest`](digest.md) — the free route: the
   evidence of your period as one file for Claude Code or any AI chat, with other people's names
   redacted.
