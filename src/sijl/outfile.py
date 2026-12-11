@@ -1,8 +1,10 @@
 """Where `report --out` and `digest --out` may write, and how they write (ADR 0009).
 
-Sijl never writes into a repository it reads, and the report file is one of the two files it
-writes (the other is the config file, only with `identities --add`, after a yes:
-configedit.py). Two sources say where repositories are, and `--out` listens to both:
+Sijl never writes into a repository it reads. It writes three kinds of files, each where the
+user said: the report or digest (`--out`), the config file (only with `identities --add`, after a
+yes: configedit.py) and the kept requests of `sijl ask --preview-file` (`check_new()`,
+`create_new()`: a new file only). Two sources say where repositories are, and `--out` and
+`--preview-file` listen to both (configedit.py compares identities only, ADR 0009):
 
 - **every repository discovery found** (`places()`): its git dir, its main work tree and the
   linked worktrees git lists, known by identity, whether its history could be read or not (one
@@ -322,21 +324,24 @@ def write(given: Path, text: str, places: Sequence[Place], *, cwd: Path) -> None
 
 def check_new(given: Path, places: Sequence[Place], *, cwd: Path, flag: str) -> None:
     """Whether a new file may be made at `flag given` (`sijl ask --preview-file`, issue #3): the
-    `--out` rules, and no file, link or folder of that name yet — `OutRefused`, naming `flag`,
-    if not. Nothing is written."""
+    `--out` rules, no file, link or folder of that name yet, and a folder this user may write
+    in — `OutRefused`, naming `flag`, if not. Nothing is written."""
     fd, name = _decide(given, places, cwd=cwd, flag=flag)
     try:
         if _exists(fd, name):
             raise OutRefused(_taken(given, flag))
+        if not os.access(".", os.W_OK, dir_fd=fd):  # the opened folder itself
+            raise OutRefused(f"{flag} {given}: its folder cannot be written")
     finally:
         os.close(fd)
 
 
 def create_new(given: Path, places: Sequence[Place], *, cwd: Path, flag: str) -> BinaryIO:
-    """A new file at `flag given`, open for writing in binary: decided again on the folder it is
-    made in, then created there exclusively and owner-only (`O_CREAT | O_EXCL | O_NOFOLLOW`,
-    0600), so no file, link or hard link already at that name is ever written through — not
-    even one that appeared since `check_new()`. The caller keeps it open and closes it."""
+    """A new file at `flag given`, open for writing in binary and unbuffered (a write that fails
+    leaves nothing waiting to be written later): decided again on the folder it is made in, then
+    created there exclusively and owner-only (`O_CREAT | O_EXCL | O_NOFOLLOW`, 0600), so no
+    file, link or hard link already at that name is ever written through — not even one that
+    appeared since `check_new()`. The caller keeps it open and closes it."""
     fd, name = _decide(given, places, cwd=cwd, flag=flag)
     try:
         made = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
@@ -345,7 +350,7 @@ def create_new(given: Path, places: Sequence[Place], *, cwd: Path, flag: str) ->
         raise OutRefused(_taken(given, flag)) from None
     finally:
         os.close(fd)
-    return os.fdopen(out, "wb")
+    return os.fdopen(out, "wb", buffering=0)
 
 
 def _taken(given: Path, flag: str) -> str:

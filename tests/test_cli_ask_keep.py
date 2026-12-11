@@ -3,6 +3,7 @@ new file, written before the question so it exists when the answer is no; owner-
 overwritten, under the `--out` rules; each later request after its own heading; the screen gives
 each request's sha256. Without the flag nothing outlives the command (test_cli_ask)."""
 
+import errno
 import hashlib
 import re
 import stat
@@ -10,7 +11,7 @@ import tempfile
 
 from typer.testing import CliRunner
 
-from sijl import ai
+from sijl import ai, cli
 from sijl.cli import app
 from tests.gitfactory import RepoBuilder
 from tests.test_cli_ask import KEY, QUESTION, FakeClaude, args, claude, repos  # noqa: F401
@@ -121,3 +122,96 @@ def test_a_long_request_is_summarised_with_the_kept_file_and_no_temporary_copy(
     assert f"  {target}, request 1" in result.stderr
     assert hashlib.sha256(target.read_bytes()).hexdigest() in result.stderr
     assert list(folder.iterdir()) == []  # no temporary folder was ever made
+
+
+class FullDisk:
+    """A kept file on a full disk: every write fails, as the kernel says ENOSPC."""
+
+    def __init__(self) -> None:
+        self.closed = False
+
+    def write(self, data) -> int:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    def flush(self) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    def fileno(self) -> int:
+        raise OSError(errno.EBADF, "not a real file")
+
+    def close(self) -> None:
+        self.closed = True
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+
+def test_a_request_that_cannot_be_kept_ends_cleanly_and_nothing_is_sent(
+    claude,  # noqa: F811
+    repos,  # noqa: F811
+    monkeypatch,
+    tmp_path,
+) -> None:
+    disk = FullDisk()
+    monkeypatch.setattr(cli, "create_new", lambda *args, **kwargs: disk)
+    result = runner.invoke(app, args(repos, QUESTION, "--preview-file", str(tmp_path / "r.txt")),
+                           env=KEY, input="y\n")  # fmt: skip
+    assert result.exit_code == 4, result.output
+    assert "could not keep the request (No space left on device): nothing was sent" in (
+        result.stderr
+    )
+    assert isinstance(result.exception, SystemExit)  # a clean exit, not an OSError at the end
+    assert claude.sent == [] and claude.closed and disk.closed
+
+
+def test_a_name_taken_after_the_checks_is_never_written_and_nothing_is_sent(
+    claude,  # noqa: F811
+    repos,  # noqa: F811
+    monkeypatch,
+    tmp_path,
+) -> None:
+    target = tmp_path / "request.txt"
+    real, calls = cli.check_new, []
+
+    def check_then_taken(*a, **k):
+        real(*a, **k)
+        calls.append(1)
+        if len(calls) == 2:  # after the scan's check, before the file is made
+            target.write_text("someone else's\n")
+
+    monkeypatch.setattr(cli, "check_new", check_then_taken)
+    result = runner.invoke(app, args(repos, QUESTION, "--preview-file", str(target)), env=KEY,
+                           input="y\n")  # fmt: skip
+    assert result.exit_code == 4, result.output
+    assert "already exists" in result.stderr and "nothing was sent" in result.stderr
+    assert target.read_text() == "someone else's\n" and claude.sent == []
+
+
+def test_a_folder_that_cannot_be_written_is_refused_before_the_scan(
+    claude,  # noqa: F811
+    repos,  # noqa: F811
+    tmp_path,
+) -> None:
+    folder = tmp_path / "locked"
+    folder.mkdir()
+    folder.chmod(0o500)
+    try:
+        result = runner.invoke(app, args(repos, QUESTION, "--preview-file",
+                                         str(folder / "r.txt")), env=KEY, input="y\n")  # fmt: skip
+    finally:
+        folder.chmod(0o700)
+    assert result.exit_code == 2, result.output
+    assert "cannot be written" in result.stderr and "What Sijl will send" not in result.stderr
+
+
+def test_the_path_is_shown_on_one_line_however_it_is_named(
+    claude,  # noqa: F811
+    repos,  # noqa: F811
+    monkeypatch,
+    tmp_path,
+) -> None:
+    monkeypatch.setattr(ai, "PREVIEW_MAX_CHARS", 1_000)  # the summary, a block of lines
+    target = tmp_path / "x\nFAKE LINE.txt"
+    claude.replies = [("PROJ-12.", "end_turn", 0, 0)]
+    result = runner.invoke(app, args(repos, QUESTION, "--preview-file", str(target)), env=KEY,
+                           input="y\n")  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert "\nFAKE LINE.txt" not in result.stderr and "x\\x0aFAKE LINE.txt" in result.stderr

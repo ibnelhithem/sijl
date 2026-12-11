@@ -1199,18 +1199,23 @@ class _KeptRequests:
             if self._file is None:
                 self._file = create_new(self._given, self._found, cwd=Path.cwd(), flag=self.FLAG)
             heading = f"───── request {self._count + 1} ─────\n" if self._count else ""
-            self._file.write((heading + text).encode("utf-8"))
-            self._file.flush()
+            data = memoryview((heading + text).encode("utf-8"))
+            while data:  # unbuffered: a write may take part of it
+                data = data[self._file.write(data) :]
             os.fsync(self._file.fileno())
         except (OSError, OutRefused) as exc:
+            self.close()  # nothing more goes into a file that failed
             why = str(exc) if isinstance(exc, OutRefused) else exc.strerror or str(exc)
             raise ai.AiError(f"could not keep the request ({why}): nothing was sent") from exc
         self._count += 1
-        return f"{self._given}, request {self._count}"
+        return printable(f"{self._given}, request {self._count}")  # one line, whatever its name
 
     def close(self) -> None:
+        """Close the file; every request in it is already on disk, so an error closing it
+        changes nothing kept and is not the command's to report."""
         if self._file is not None:
-            self._file.close()
+            with contextlib.suppress(OSError):
+                self._file.close()
             self._file = None
 
 
