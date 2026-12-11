@@ -613,7 +613,8 @@ def render_exact(payload: Payload, *, destination: str) -> str:
 def render_summary(payload: Payload, *, destination: str, full: str, saved_to: str) -> str:
     """The preview of a request too long to read on screen: where and how, each text with
     its size — the question itself in full — then where `full` (`render_exact()`) was saved,
-    with its lines, bytes and sha256 (`sha256sum` on the file gives the same), then the
+    with its lines, bytes and sha256 (`sha256sum` on the file gives the same, for a file
+    holding this request alone; a kept file's later requests follow a heading), then the
     estimate. Every byte that will be sent is in the file; none of the evidence is here."""
     texts = payload.texts()
     sizes = [f"{len(text.encode('utf-8')):,}" for _, _, text in texts]
@@ -640,6 +641,20 @@ def render_summary(payload: Payload, *, destination: str, full: str, saved_to: s
     ]
     lines += _estimate_lines(estimate(payload))
     return printable_block("\n".join(lines)) + "\n"
+
+
+def render_kept(full: str, where: str) -> str:
+    """The line after a preview shown whole, when the request is kept (`--preview-file`): where,
+    and the request's lines, bytes and sha256 — `sha256sum` on a file holding only this request
+    gives the same."""
+    data = full.encode("utf-8")
+    return (
+        printable(
+            f"Kept in {where}: {full.count(chr(10)):,} lines, {len(data):,} bytes, "
+            f"sha256 {hashlib.sha256(data).hexdigest()}"
+        )
+        + "\n"
+    )
 
 
 def _estimate_lines(est: Estimate) -> list[str]:
@@ -990,7 +1005,10 @@ class Session:
     command. `save` keeps the request whole where the user can open it, when its preview
     is longer than `PREVIEW_MAX_CHARS` — `render_exact()`: its texts byte for byte — and returns
     where, a file's path; the screen gets `render_summary()`. Without it, every preview is shown
-    whole."""
+    whole. `keep` (`sijl ask --preview-file`, issue #3) takes every request, short or long, the
+    same way, before its preview is shown and before the question, and returns where it was
+    kept: a long one is summarised with that place and `save` is not used; a short one is shown
+    whole, followed by `render_kept()`."""
 
     def __init__(
         self,
@@ -999,8 +1017,10 @@ class Session:
         show: Callable[[str], None],
         confirm: Callable[[str], bool] | None,
         save: Callable[[str], str] | None = None,
+        keep: Callable[[str], str] | None = None,
     ) -> None:
         self._sender, self._show, self._confirm, self._save = sender, show, confirm, save
+        self._keep = keep
         self._agreed = confirm is None
 
     def send(self, payload: Payload) -> Reply | None:
@@ -1008,7 +1028,14 @@ class Session:
         user said no — then nothing was sent."""
         destination = self._sender.destination
         full = render_preview(payload, destination=destination)
-        if self._save is not None and len(full) > PREVIEW_MAX_CHARS:
+        if self._keep is not None:
+            exact = render_exact(payload, destination=destination)
+            kept = self._keep(exact)  # whole, before anything is shown, asked or sent
+            if len(full) > PREVIEW_MAX_CHARS:
+                full = render_summary(payload, destination=destination, full=exact, saved_to=kept)
+            else:
+                full += render_kept(exact, kept)
+        elif self._save is not None and len(full) > PREVIEW_MAX_CHARS:
             exact = render_exact(payload, destination=destination)
             saved_to = self._save(exact)  # whole, before anything is asked or sent
             full = render_summary(payload, destination=destination, full=exact, saved_to=saved_to)
