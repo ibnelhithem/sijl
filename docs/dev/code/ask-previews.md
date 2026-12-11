@@ -38,8 +38,9 @@ that the screen called kept.
 ### One file, made once, kept open (D3)
 
 `outfile.create_new()` makes the file at the first request, exclusively and owner-only, in the
-folder opened without links; `_KeptRequests` keeps that file object and appends every later
-request to it. Reopening by name for each request would let a file swapped in between (a link to
+folder opened without links (a link on the way is followed only outside every repository, as for
+`--out`), unbuffered; `_KeptRequests` keeps that file object and appends every later request to
+it, looping until every byte is written. Reopening by name for each request would let a file swapped in between (a link to
 someone's hook) receive the next one. A later request follows a heading line
 (`───── request 2 ─────`); request 1 has none, so a one-request file is exactly `render_exact()`
 and its sha256 is the screen's. Each request's `render_kept()` line, or summary, gives the
@@ -47,8 +48,8 @@ sha256 of that request's own bytes.
 
 ### Checked three times (D2)
 
-The path is checked before the scan (`check_new()` with no places: what is on disk, and that the
-name is free), again after it with every repository found (`Report.discovered`, as `--out` since
+The path is checked before the scan (`check_new()` with no places: what is on disk, that the
+name is free, and that the user may write in its folder), again after it with every repository found (`Report.discovered`, as `--out` since
 #49), and a third time when the file is made. The first check makes a typo cost nothing; the last
 decides on the folder actually written into.
 
@@ -56,8 +57,11 @@ decides on the folder actually written into.
 
 A refusal before the scan, or after it, is a usage error (exit 2) from `cli._out()`. A file that
 cannot be made or written at the first or a later request (a full disk, a name that appeared
-since the check) is an `ai.AiError`: the command ends with the reason and nothing more is sent,
-as `_PreviewFiles` does for a temporary folder it cannot write.
+since the check) is an `ai.AiError` (exit 4): the command ends with the reason and nothing more
+is sent, as `_PreviewFiles` does for a temporary folder it cannot write. The file is closed
+first, quietly: every request in it is already on disk, and an error closing it must not replace
+the clean exit with a traceback (the review's full-disk case). The path shown on screen goes
+through `printable()`, so a newline in it cannot forge a line of the summary.
 
 ## What a change must keep
 

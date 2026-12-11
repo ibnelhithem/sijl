@@ -26,14 +26,21 @@ file (`ai.render_exact()`, whose sha256 the summary shows).
    made.
 3. **The `--out` rules, plus "a new file only"**: checked before the scan, again with every
    repository found, and a third time when the file is made (`outfile.check_new()`,
-   `create_new()`): `O_CREAT | O_EXCL | O_NOFOLLOW`, mode 0600, in the folder opened without
-   links. Any existing name — file, link, dangling link, hard link, folder — is refused (exit 2).
+   `create_new()`): `O_CREAT | O_EXCL | O_NOFOLLOW`, mode 0600, in the folder the path leads to,
+   opened one component at a time without following links. As for `--out`, a symbolic link on
+   the way is followed only outside every repository and git's own files; the name itself is
+   never followed. Any existing name — file, link, dangling link, hard link, folder — and a folder
+   the user cannot write in are refused at the checks (exit 2); a name taken after them is
+   refused when the file is made (exit 4, nothing sent).
 4. **Made once, kept open, appended to**: later requests of an interactive session go into the
    very file created, each after a heading line; request 1 has none, so a one-request file is
    exactly `render_exact()` and its sha256 is the one on screen. Each request's own sha256 is
    shown.
-5. **Failures end the command before anything more is sent**: a refusal is a usage error; a
-   write that fails later is an `AiError`, as for the temporary folder.
+5. **Failures end the command before anything more is sent**: a refusal at the checks is a
+   usage error; a file that cannot be made, or a write that fails later, is an `AiError` (exit
+   4), as for the temporary folder. The file is unbuffered and closed quietly after a failure, so
+   no bytes wait to be written after the screen said the request could not be kept: the review
+   found a full disk turning the clean exit into a traceback when a buffered file was closed.
 
 ## Alternatives considered
 

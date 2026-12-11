@@ -109,7 +109,7 @@ the very file created and never reopens it by name. [ADR 0011](../decisions/0011
 
 ## What a change must keep
 
-- **A new command with `--out`** (the planned `sijl ask --preview-file`, #3) builds its places
+- **A new command that writes a file the user names** (as `sijl ask --preview-file`, #3) builds its places
   from every repository discovered, never from the ones read.
 - **`check()` before any expensive work**, `write()` with the same places at the end.
 - **No path string comparison** for "inside a repository": identities and what `lstat` sees in

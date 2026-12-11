@@ -613,7 +613,8 @@ def render_exact(payload: Payload, *, destination: str) -> str:
 def render_summary(payload: Payload, *, destination: str, full: str, saved_to: str) -> str:
     """The preview of a request too long to read on screen: where and how, each text with
     its size — the question itself in full — then where `full` (`render_exact()`) was saved,
-    with its lines, bytes and sha256 (`sha256sum` on the file gives the same), then the
+    with its lines, bytes and sha256 (`sha256sum` on the file gives the same, for a file
+    holding this request alone; a kept file's later requests follow a heading), then the
     estimate. Every byte that will be sent is in the file; none of the evidence is here."""
     texts = payload.texts()
     sizes = [f"{len(text.encode('utf-8')):,}" for _, _, text in texts]
