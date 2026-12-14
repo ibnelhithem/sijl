@@ -424,13 +424,13 @@ def report(
     ] = None,
     config: ConfigOption = None,
 ) -> None:
-    """Summarise the commits you authored in a period, as Markdown.
+    """Summarise the commits you authored in a period.
 
     It needs the email addresses you commit with, a folder to search (or a repository) and a
     period: give them as flags, or set them once in the config file (`sijl config show` names
-    it). A flag replaces the file's value for one run. With --format json, the same report is
-    written as data; with --format csv, one of its tables (--table commits, deliveries or
-    tickets).
+    it). A flag replaces the file's value for one run. The report is Markdown; with --format
+    json, the same report is written as data; with --format csv, one of its tables (--table
+    commits, deliveries or tickets).
 
     Example: sijl report --author-email you@example.com --root ~/code --last 6m --out review.md"""
     _check_format(output_format, table=table, template=template, allow_links=allow_template_links)

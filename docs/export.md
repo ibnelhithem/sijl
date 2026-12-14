@@ -69,8 +69,8 @@ names.
 
 ### What works only with Markdown
 
-`--template` and `--allow-template-links` lay out Markdown; with `--format json` they are a
-usage error (exit code 2). `--out` keeps every rule of the report (see
+`--template` and `--allow-template-links` lay out Markdown; with `--format json` or
+`--format csv` they are a usage error (exit code 2). `--out` keeps every rule of the report (see
 [Where `--out` writes](report.md#where---out-writes)); the data goes only to standard output or
 to that file, and `Wrote …` to the error stream.
 
@@ -87,16 +87,25 @@ The columns are the JSON's fields of that list, with the same names and meanings
 [Every field](#every-field)): `lines_added` is `lines.added`, and a list such as `tickets` or
 `copies` is one cell, its items separated by a space.
 
-- **The file**: a header row, then the rows; UTF-8 without a byte order mark, quoted the standard
-  way (RFC 4180), lines ending in `\r\n`. If a spreadsheet shows accented letters wrongly, open
-  the file through its import command and choose UTF-8 (in Excel: *Data* → *From Text/CSV*).
+- **The file**: a header row, then the rows; UTF-8 without a byte order mark, every cell in
+  double quotes (RFC 4180: a `"` inside is written `""`), lines ending in `\r\n`. If a
+  spreadsheet shows accented letters wrongly, open the file through its import command and
+  choose UTF-8 (in Excel: *Data* → *From Text/CSV*). The quotes keep a cell whole even where a
+  spreadsheet splits on `;` or a tab rather than `,`.
 - **Values**: an empty cell for `null`, `true` or `false` for a yes-or-no, dates as in the JSON.
-- **Text a spreadsheet would run.** A cell that starts with `=`, `+`, `-`, `@`, a tab or a
-  carriage return could be read as a formula — a commit subject such as `=HYPERLINK(…)` would
-  become a link, or worse. Such a cell starts with `'` instead, which spreadsheets show as text:
-  `'=HYPERLINK(…)`, `'-fixed the build`. Nothing else is changed.
+  A spreadsheet may still turn some text into a date or a number of its own — a ticket key such
+  as `DEC-12`, a SHA made only of digits: if one does, import the file and mark those columns
+  as text.
+- **Text a spreadsheet would run.** A cell that starts with `=`, `+`, `-` or `@` (also after
+  spaces, and in their full-width forms `＝＋－＠`) or with a tab could be read as a formula — a
+  commit subject such as `=HYPERLINK(…)` would become a link, or worse. Such a cell starts with
+  `'` instead, which spreadsheets show as text: `'=HYPERLINK(…)`, `'-fixed the build`. A cell
+  that already starts with `'` gets one more (`''quoted`), so a leading `'` is always Sijl's:
+  remove one and you have the text as written. Nothing else is changed; the JSON has every text
+  as written.
 - **One line per cell.** Anything a terminal would act on, or that hides what a text is, is
-  written as a visible code (`\x1b`), as Sijl prints it everywhere.
+  written as a visible code (`\x1b`, a carriage return as `\x0d`), as Sijl prints it
+  everywhere.
 - **The caveats** cannot fit in a table, so each goes to the error stream as a line
   `sijl: caveat: …`, and standard output holds only the table. Save them with
   `2> caveats.txt` if you keep the table.
@@ -112,8 +121,11 @@ The JSON's shape is described by a [JSON Schema](https://json-schema.org/) that 
 and no other field may appear, so a file validates against the schema of the Sijl version that
 wrote it.
 
-The CSV columns follow the same rule: one is renamed, removed or changed only when the JSON's
-field is, with a raised `schema_version`; a new column is added at the end of its table.
+The CSV columns follow the same rule: one is renamed, removed, moved or changed only when the
+JSON's field is, with a raised `schema_version`; a new column is added at the end of its table.
+A CSV file has no line for its version (a table has nowhere to put one): its columns are those
+of the JSON's `schema_version` that the same Sijl writes (`sijl report --format json`), and the
+CHANGELOG names every change to them.
 
 **`schema_version`** says which shape a file has. It is `1` today, and the rule is the one
 [`sijl identities --json`](identities.md) and [the template fields](template-fields.md) follow:

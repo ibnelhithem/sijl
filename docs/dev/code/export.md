@@ -68,22 +68,38 @@ bring a compiled package (`rpds-py`) into the dev dependencies for this one use 
 ### CSV: the JSON's lists, flattened ([ADR 0012](../decisions/0012-the-report-as-csv.md))
 
 `report_csv()` builds `report_data()` and writes one of its lists with Python's `csv`
-(`lineterminator="\r\n"`, RFC 4180 quoting), so a column can only be a JSON field:
+(`lineterminator="\r\n"`, `quoting=csv.QUOTE_ALL`), so a column can only be a JSON field:
 `test_the_columns_follow_the_jsons_fields` compares `COLUMNS` with the schema's item properties,
-`lines` flattened to `lines_added`/`lines_removed`/`lines_binary`, and the commits table's
-`repository` and `path` taken from the repository around each commit. `_cell()` writes `null`
-as an empty cell, booleans as `true`/`false`, a list joined with a space, and text through
-`printable()` (a folder name with an escape sequence becomes its code; one with a newline never
-reaches a row, since discovery refuses it) and then the formula rule: a cell starting with `=`,
-`+`, `-`, `@`, a tab or a carriage return gets a leading `'`. Numbers never need it (no counted
-value is negative), and dates and SHAs start with a digit or a letter.
+a nested object flattened by its parts (`lines` → `lines_added`/`lines_removed`/`lines_binary`),
+and the commits table's `repository` and `path` taken from the repository around each commit.
+`report_csv()` reads each column as `item[column]`: a column whose field has gone stops the
+export with a `KeyError` instead of filling a column with empty cells.
+
+`_cell()` writes `null` as an empty cell, booleans as `true`/`false`, a list joined with a space,
+and text through `printable()` (a folder name with an escape sequence becomes its code; one with
+a newline never reaches a row, since discovery refuses it) and then the formula rule: a cell
+whose text starts with `=`, `+`, `-`, `@` or their full-width forms (`_FORMULA`), after any
+spaces, or with a tab or a `'` (`_PREFIXED`), gets a leading `'`. Giving a `'` to a cell that
+already starts with one makes the rule reversible: one leading `'` is always Sijl's. A carriage
+return never starts a cell: `printable()` has written it as `\x0d`. Numbers never need the rule
+(no counted value is negative), and dates and SHAs start with a digit or a letter.
+
+Every cell is quoted, because the `'` guards only a cell's start: Excel where `,` is the decimal
+sign splits a CSV on `;`, and LibreOffice by default on `,`, `;` and a tab, so an unquoted
+subject `a;=1+1;b` would become three cells, the second a formula. In quotes, a separator is
+part of the cell. `test_a_separator_inside_a_cell_cannot_start_a_new_one` reads every line as
+such a program does (`split_like_a_spreadsheet()`).
 
 The caveats are printed by `cli.report()`, not written in the table: a CSV row is data, and a
 line of prose in it would break every reader. Each goes to the error stream as
 `sijl: caveat: …`, after the table, so nothing the report left out is left unsaid.
 
 `tests/golden/report_{commits,deliveries,tickets}.csv` are the golden report's tables (`<tmp>`
-for the folder), compared byte for byte, `\r\n` included.
+for the folder), compared byte for byte, `\r\n` included (`.gitattributes` marks them `-text`,
+so git never converts their line ends). `tests/golden/report_csv_columns.txt` records each
+table's columns with the `schema_version`:
+`test_a_column_leaves_or_moves_only_with_a_raised_schema_version` fails when the recorded
+columns are no longer the start of a table's columns and the version was not raised.
 
 ## What a change must keep
 
@@ -98,8 +114,10 @@ for the folder), compared byte for byte, `\r\n` included.
   merger's local time and time zone), no source branch. Check a new field against that.
 - **Caveats exactly as printed**: `printable()` on each line, as the Markdown report does.
 - **A new CSV column goes at the end of its table**: spreadsheets and scripts read columns by
-  position; a column renamed or removed follows the JSON's field and its `schema_version`.
-- **The formula rule runs last**, on the text as written to the cell (after `printable()`).
+  position; a column renamed, removed or moved follows the JSON's field and its
+  `schema_version` (`tests/golden/report_csv_columns.txt` holds the rule).
+- **The formula rule runs last**, on the text as written to the cell (after `printable()`), and
+  every cell stays quoted.
 - **No cap**: the JSON lists what the Markdown cuts (suggested prefixes, refused ids, tickets
   named only by merge requests). A list that must
   be cut needs a count beside it and a caveat, as in the Markdown.
