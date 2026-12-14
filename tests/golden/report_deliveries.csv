@@ -1,0 +1,7 @@
+repository,path,forge,number,ref,title,merge_sha,merged_on,yours,role,merged_by,squash,commits,your_commits,lines_added,lines_removed,lines_binary,tickets,url
+site,<tmp>/repos/site,github,14,#14,Fix a broken link,fd1136bd414ea265066e0af7a08ced40b3be9a0d,2026-05-19,true,author,,promoted,1,1,1,0,0,,https://github.com/alexgh/site/pull/14
+site,<tmp>/repos/site,github,13,#13,Search,b86a29c57835737d18a7f2c55634b79cc26a0d04,2026-04-22,true,author,,linked,2,2,,,,,https://github.com/alexgh/site/pull/13
+site,<tmp>/repos/site,github,12,#12,Fix a typo,5496ca67b2778c4726416a4178c37970c3524ced,2026-04-15,true,both,you,,1,1,,,,,https://github.com/alexgh/site/pull/12
+app,<tmp>/repos/app,gitlab,150,!150,Retry on 503,0bf10fb00163657a0d511cf8a073376221c67e2b,2026-05-05,true,both,you,,1,1,,,,,https://gitlab.com/acme/platform/app/-/merge_requests/150
+app,<tmp>/repos/app,gitlab,42,!42,Export the report (PROJ-12),67222f9a50dca0a462d52a7c6dfa7fbfd28e0d25,2026-04-08,true,author,colleague,,2,2,,,,PROJ-12,https://gitlab.com/acme/platform/app/-/merge_requests/42
+app,<tmp>/repos/app,gitlab,151,!151,Their feature,cf2dc45c840bdced0031a9f03bfbe4d7452932f3,2026-05-07,false,merger,you,,1,0,,,,,https://gitlab.com/acme/platform/app/-/merge_requests/151

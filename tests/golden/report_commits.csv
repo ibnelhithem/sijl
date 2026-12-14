@@ -1,0 +1,14 @@
+repository,path,sha,date,day,subject,kind,area,breaking,conventional,url,copies,delivered_via,squash_merge
+app,<tmp>/repos/app,237272ec69be424f027f7f5df7d9cc9c1d8847f8,2026-06-01T10:00:00+02:00,2026-06-01,fix: flaky QC-4 test on UTF-8 names,fix,,false,true,https://gitlab.com/acme/platform/app/-/commit/237272ec69be424f027f7f5df7d9cc9c1d8847f8,,,false
+app,<tmp>/repos/app,6c302f13435edc93efa4ba8a04e941aeaf20c856,2026-05-13T10:00:00+02:00,2026-05-13,ui: a new header,other,ui,false,true,https://gitlab.com/acme/platform/app/-/commit/6c302f13435edc93efa4ba8a04e941aeaf20c856,,,false
+app,<tmp>/repos/app,32963e81b8c9bc642b276fdc1759c5a85db22ed3,2026-05-12T10:00:00+02:00,2026-05-12,Tidy the build,other,,false,false,https://gitlab.com/acme/platform/app/-/commit/32963e81b8c9bc642b276fdc1759c5a85db22ed3,,,false
+app,<tmp>/repos/app,cf1b55ffea4427dc69b0b143ad60746366639308,2026-05-11T10:00:00+02:00,2026-05-11,docs: explain the export,docs,,false,true,https://gitlab.com/acme/platform/app/-/commit/cf1b55ffea4427dc69b0b143ad60746366639308,7aae3ccdeca6e39af1ee75a51a98fc4a8135c62b,,false
+app,<tmp>/repos/app,a57bfd52a57482db479f3ee7467647b5a9e985ba,2026-05-04T10:00:00+02:00,2026-05-04,fix(api)!: retry on 503 | not on 500,fix,,true,true,https://gitlab.com/acme/platform/app/-/commit/a57bfd52a57482db479f3ee7467647b5a9e985ba,,,false
+app,<tmp>/repos/app,36be6842d6d31e7dc464f07cd7ddde9807dee438,2026-04-07T10:00:00+02:00,2026-04-07,test(PROJ-12): cover the export,test,,false,true,https://gitlab.com/acme/platform/app/-/commit/36be6842d6d31e7dc464f07cd7ddde9807dee438,,,false
+app,<tmp>/repos/app,0ae9f342dd4c6cecba9fb86160cdf96036d0c5d4,2026-04-06T10:00:00+02:00,2026-04-06,feat(PROJ-12): export the report,feat,,false,true,https://gitlab.com/acme/platform/app/-/commit/0ae9f342dd4c6cecba9fb86160cdf96036d0c5d4,,,false
+site,<tmp>/repos/site,fd1136bd414ea265066e0af7a08ced40b3be9a0d,2026-05-19T10:00:00+02:00,2026-05-19,Fix a broken link (#14),other,,false,false,https://github.com/alexgh/site/commit/fd1136bd414ea265066e0af7a08ced40b3be9a0d,,,true
+site,<tmp>/repos/site,c80262215fe53f305711640119520a4d4c3a3648,2026-04-21T10:00:00+02:00,2026-04-21,feat: search results,feat,,false,true,,,#13,false
+site,<tmp>/repos/site,632d94ff412b68f1be9f1486392438f22372cf05,2026-04-20T10:00:00+02:00,2026-04-20,feat: a search box,feat,,false,true,,,#13,false
+site,<tmp>/repos/site,df727de6e70170229192a1caa270336be0a935af,2026-04-14T10:00:00+02:00,2026-04-14,fix: a typo in the footer,fix,,false,true,https://github.com/alexgh/site/commit/df727de6e70170229192a1caa270336be0a935af,,,false
+tools,<tmp>/repos/tools,0f6e484b1bcf253063c741e232ad83b94401c837,2026-06-04T10:00:00+02:00,2026-06-04,build: pin uv,build,,false,true,,,,false
+tools,<tmp>/repos/tools,cf1eb9b0806df4ed3e28251fcc5983627b11460b,2026-06-03T10:00:00+02:00,2026-06-03,chore: bump the dependencies,chore,,false,true,,,,false
