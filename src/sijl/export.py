@@ -275,8 +275,13 @@ COLUMNS = {
     ),
     "tickets": ("key", "commits", "deliveries", "first", "last", "url"),
 }  # fmt: skip
-# What a spreadsheet may run as a formula when a cell starts with it (OWASP's CSV injection list).
-_FORMULA = ("=", "+", "-", "@", "\t", "\r")
+# What a spreadsheet may run as a formula when a cell starts with it, after any spaces (OWASP's
+# CSV injection list, and the full-width signs an input method types). A carriage return is on
+# OWASP's list too, but `printable()` has already shown it as `\x0d`.
+_FORMULA = ("=", "+", "-", "@", "\uff1d", "\uff0b", "\uff0d", "\uff20")
+# Also given a `'`: a tab (on OWASP's list) and a `'` itself, so that one leading `'` is always
+# Sijl's and removing it gives the text back.
+_PREFIXED = ("\t", "'")
 
 
 def report_csv(report: Report, table: str) -> str:
@@ -285,10 +290,12 @@ def report_csv(report: Report, table: str) -> str:
     or per ticket (`tickets`), in the JSON's order. RFC 4180 (`csv`, `\\r\\n` line ends), UTF-8
     with no byte order mark. A null is an empty cell and a boolean `true` or `false`. Text goes
     through `printable()` (one line per cell, nothing a terminal acts on), and a cell that would
-    start a formula gets a leading `'`, so a spreadsheet shows it as text."""
+    start a formula gets a leading `'`, so a spreadsheet shows it as text. Every cell is quoted:
+    a spreadsheet that splits on `;` or a tab (Excel where `,` is the decimal sign, LibreOffice by
+    default) cannot cut one in two and start a formula after the separator (ADR 0012)."""
     data = report_data(report)
     out = io.StringIO()
-    writer = csv.writer(out, lineterminator="\r\n")
+    writer = csv.writer(out, lineterminator="\r\n", quoting=csv.QUOTE_ALL)
     writer.writerow(COLUMNS[table])
     for item in _items(data, table):
         writer.writerow(_cell(item.get(column)) for column in COLUMNS[table])
@@ -320,4 +327,5 @@ def _cell(value: object) -> str:
     if isinstance(value, int):
         return str(value)
     text = printable(" ".join(value) if isinstance(value, list) else str(value))
-    return "'" + text if text.startswith(_FORMULA) else text
+    risky = text.startswith(_PREFIXED) or text.lstrip().startswith(_FORMULA)
+    return "'" + text if risky else text

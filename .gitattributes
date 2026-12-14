@@ -1,0 +1,3 @@
+# The golden CSV tables end their lines in \r\n (RFC 4180) and are compared byte for byte:
+# git must never convert them (core.autocrlf).
+tests/golden/*.csv -text

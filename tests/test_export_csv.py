@@ -104,17 +104,78 @@ def test_the_docs_list_every_tables_columns():
         ("-fixed the build", "'-fixed the build"),
         ("@here ship it", "'@here ship it"),
         ("\tstarts with a tab", "'\tstarts with a tab"),
+        ("  =1+1 after spaces", "'  =1+1 after spaces"),  # some programs remove the spaces
+        ("\u3000-after a wide space", "'\u3000-after a wide space"),
+        ("\uff1dSUM(A1) full-width", "'\uff1dSUM(A1) full-width"),
+        ("'quoted already", "''quoted already"),  # so one leading ' is always Sijl's
+        ("\rstarts with a carriage return", "\\x0dstarts with a carriage return"),
         ("feat: =ok in the middle", "feat: =ok in the middle"),
+        ("a;=1+1;b", "a;=1+1;b"),  # kept whole by the quotes: see the next test
     ],
 )
 def test_text_a_spreadsheet_would_run_is_shown_as_text(tmp_path, subject, cell):
+    header, row = table(report_csv(_one_commit(tmp_path, subject), "commits"))
+    assert dict(zip(header, row, strict=True))["subject"] == cell
+
+
+def _one_commit(tmp_path: Path, subject: str) -> Report:
     RepoBuilder(tmp_path / "repos" / "app").commit(subject, at="2026-05-04T10:00:00+02:00")
+    return build_report(
+        roots=[tmp_path / "repos"], paths=[], identities=IdentitySet.from_emails([ME.email]),
+        window=REVIEW_PERIOD, git=GitRunner(), generated_on=date(2026, 10, 8),
+    )  # fmt: skip
+
+
+def split_like_a_spreadsheet(line: str, separators: str) -> list[str]:
+    """How a spreadsheet told to split on any of `separators` reads one line: a quoted cell is
+    kept whole (RFC 4180), an unquoted one is cut at every separator."""
+    cells, cell, quoted, at = [], [], False, 0
+    while at < len(line):
+        char = line[at]
+        if quoted and char == '"' and line[at + 1 : at + 2] == '"':
+            cell.append('"')
+            at += 1
+        elif char == '"':
+            quoted = not quoted
+        elif char in separators and not quoted:
+            cells.append("".join(cell))
+            cell = []
+        else:
+            cell.append(char)
+        at += 1
+    return [*cells, "".join(cell)]
+
+
+@pytest.mark.parametrize("subject", ["a;=1+1;b", "fix\t=1+1", "\t=1+1", "x;@SUM(A1);y"])
+@pytest.mark.parametrize("separators", [",", ",;", ",;\t", ";"])
+def test_a_separator_inside_a_cell_cannot_start_a_new_one(tmp_path, subject, separators):
+    """A spreadsheet in a country that writes `1,5` splits a CSV on `;`, and LibreOffice by
+    default on `,`, `;` and a tab: every cell is quoted, so none is cut in two, and the part after
+    a separator never becomes a cell of its own that could start a formula (ADR 0012)."""
+    text = report_csv(_one_commit(tmp_path, subject), "commits")
+    expected = table(text)
+    lines = text.removesuffix("\r\n").split("\r\n")
+    if separators == ";":  # a program that splits only on ; sees each line as one cell
+        assert all(len(split_like_a_spreadsheet(line, ";")) == 1 for line in lines)
+        return
+    assert [split_like_a_spreadsheet(line, separators) for line in lines] == expected
+
+
+def test_one_leading_quote_is_always_sijls(tmp_path):
+    """Removing one leading `'` from a cell gives the text back exactly, so a script can undo the
+    rule; the JSON has the text as written."""
+    subjects = ["=1+1", "'=1+1", "''x", "plain", " -x", "\t@y"]
+    builder = RepoBuilder(tmp_path / "repos" / "app")
+    for day, subject in enumerate(subjects, start=1):
+        builder.commit(subject, at=f"2026-05-{day:02d}T10:00:00+02:00")
     report = build_report(
         roots=[tmp_path / "repos"], paths=[], identities=IdentitySet.from_emails([ME.email]),
         window=REVIEW_PERIOD, git=GitRunner(), generated_on=date(2026, 10, 8),
     )  # fmt: skip
-    header, row = table(report_csv(report, "commits"))
-    assert dict(zip(header, row, strict=True))["subject"] == cell
+    header, *rows = table(report_csv(report, "commits"))
+    cells = [dict(zip(header, row, strict=True))["subject"] for row in rows]
+    undone = {cell.removeprefix("'") for cell in cells}
+    assert undone == set(subjects) and len(set(cells)) == len(subjects)
 
 
 def test_a_folder_name_cannot_run_or_act_on_a_terminal(tmp_path):
