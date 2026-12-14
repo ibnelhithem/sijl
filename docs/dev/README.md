@@ -18,8 +18,9 @@ For people changing Sijl's code. User-facing docs live one level up in [`docs/`]
     ([ADR 0008](decisions/0008-jira-ticket-links.md));
   - [`outfile.py`](code/outfile.md): where `--out` may write
     ([ADR 0009](decisions/0009-out-decides-on-disk-too.md));
-  - [`export.py`](code/export.md): the report as JSON
-    ([ADR 0010](decisions/0010-the-report-as-json.md));
+  - [`export.py`](code/export.md): the report as JSON and CSV
+    ([ADR 0010](decisions/0010-the-report-as-json.md),
+    [ADR 0012](decisions/0012-the-report-as-csv.md));
   - [`ai.Session` and `sijl ask`'s previews](code/ask-previews.md): saved and kept requests
     ([ADR 0011](decisions/0011-keep-the-requests-sent.md)).
 

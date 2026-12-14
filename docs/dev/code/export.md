@@ -11,12 +11,14 @@ report_data(report)   → dict      the report as plain data: every number, comm
 report_json(report)   → str       that, through text.json_text(): sorted keys, escapes, newline
 SCHEMA_VERSION = 1                the shape's version (ADR 0005's rule)
 SCHEMA_PATH                       src/sijl/schemas/report.schema.json, shipped in the wheel
+report_csv(report, table)   → str one of TABLES: the JSON's list, columns COLUMNS[table]
 ```
 
-`cli.report()` checks `--format` before anything is read (`_check_format()`: `markdown` or
-`json`; `--template` and `--allow-template-links` only with Markdown), builds the report once
-(`_summary()`), then writes `report_json(summary)` instead of rendering Markdown. `--out` and
-its rules are the same for both.
+`cli.report()` checks `--format` before anything is read (`_check_format()`: `markdown`,
+`json` or `csv`; `--table` with `csv` only, and required by it; `--template` and
+`--allow-template-links` only with Markdown), builds the report once
+(`_summary()`), then writes `report_json(summary)` or `report_csv(summary, table)` instead of
+rendering Markdown. `--out` and its rules are the same for all three.
 
 ## Why it is built this way
 
@@ -63,6 +65,26 @@ silently. A nullable object is written `"type": ["object", "null"]` with its pro
 `properties` and `required` apply only to objects, in JSON Schema and here. `jsonschema` would
 bring a compiled package (`rpds-py`) into the dev dependencies for this one use (ADR 0010).
 
+### CSV: the JSON's lists, flattened ([ADR 0012](../decisions/0012-the-report-as-csv.md))
+
+`report_csv()` builds `report_data()` and writes one of its lists with Python's `csv`
+(`lineterminator="\r\n"`, RFC 4180 quoting), so a column can only be a JSON field:
+`test_the_columns_follow_the_jsons_fields` compares `COLUMNS` with the schema's item properties,
+`lines` flattened to `lines_added`/`lines_removed`/`lines_binary`, and the commits table's
+`repository` and `path` taken from the repository around each commit. `_cell()` writes `null`
+as an empty cell, booleans as `true`/`false`, a list joined with a space, and text through
+`printable()` (a folder name with an escape sequence becomes its code; one with a newline never
+reaches a row, since discovery refuses it) and then the formula rule: a cell starting with `=`,
+`+`, `-`, `@`, a tab or a carriage return gets a leading `'`. Numbers never need it (no counted
+value is negative), and dates and SHAs start with a digit or a letter.
+
+The caveats are printed by `cli.report()`, not written in the table: a CSV row is data, and a
+line of prose in it would break every reader. Each goes to the error stream as
+`sijl: caveat: …`, after the table, so nothing the report left out is left unsaid.
+
+`tests/golden/report_{commits,deliveries,tickets}.csv` are the golden report's tables (`<tmp>`
+for the folder), compared byte for byte, `\r\n` included.
+
 ## What a change must keep
 
 - **A new field**: add it to `report_data()` and to the schema with a description, then
@@ -75,6 +97,9 @@ bring a compiled package (`rpds-py`) into the dev dependencies for this one use 
 - **Colleagues no more than in the Markdown**: a delivery's day, never its merge time (the
   merger's local time and time zone), no source branch. Check a new field against that.
 - **Caveats exactly as printed**: `printable()` on each line, as the Markdown report does.
+- **A new CSV column goes at the end of its table**: spreadsheets and scripts read columns by
+  position; a column renamed or removed follows the JSON's field and its `schema_version`.
+- **The formula rule runs last**, on the text as written to the cell (after `printable()`).
 - **No cap**: the JSON lists what the Markdown cuts (suggested prefixes, refused ids, tickets
   named only by merge requests). A list that must
   be cut needs a count beside it and a caveat, as in the Markdown.

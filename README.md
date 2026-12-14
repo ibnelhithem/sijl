@@ -13,7 +13,8 @@ no accounts to connect, no tracker to fill in, nothing uploaded.
 - **Writes a review-ready Markdown report**: a summary in sentences, highlights, per repository,
   per month, kinds of work, the merge requests and pull requests you delivered, Jira tickets,
   work not pushed yet, and *Caveats* saying what was left out and why. Every commit is linked to
-  GitHub or GitLab. `--format json` gives the same report as data, with a versioned schema.
+  GitHub or GitLab. `--format json` gives the same report as data, with a versioned schema, and
+  `--format csv` one of its tables for a spreadsheet.
 - **Lets you ask an AI about your period** with evidence: `sijl digest` writes a compact file
   with ids to cite for Claude Code or any AI chat; `sijl ask` asks Claude directly and checks
   every id the answer cites against your history.
