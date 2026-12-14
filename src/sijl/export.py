@@ -24,6 +24,8 @@ code, the schema and a snapshot of its paths together.
 
 from __future__ import annotations
 
+import csv
+import io
 from datetime import date
 from pathlib import Path
 
@@ -254,3 +256,81 @@ def _lines(lines: Lines | None) -> dict[str, int] | None:
 
 def _day(day: date | None) -> str | None:
     return day.isoformat() if day is not None else None
+
+
+# ---------------------------------------------------------------------------- CSV (#5, D6)
+
+TABLES = ("commits", "deliveries", "tickets")  # `--table`
+# Each table's columns: its JSON list's fields, flattened (`lines.added` → `lines_added`); a
+# list such as `tickets` becomes one cell, its items joined with a space.
+COLUMNS = {
+    "commits": (
+        "repository", "path", "sha", "date", "day", "subject", "kind", "area", "breaking",
+        "conventional", "url", "copies", "delivered_via", "squash_merge",
+    ),
+    "deliveries": (
+        "repository", "path", "forge", "number", "ref", "title", "merge_sha", "merged_on",
+        "yours", "role", "merged_by", "squash", "commits", "your_commits", "lines_added",
+        "lines_removed", "lines_binary", "tickets", "url",
+    ),
+    "tickets": ("key", "commits", "deliveries", "first", "last", "url"),
+}  # fmt: skip
+# What a spreadsheet may run as a formula when a cell starts with it, after any spaces (OWASP's
+# CSV injection list, and the full-width signs an input method types). A carriage return is on
+# OWASP's list too, but `printable()` has already shown it as `\x0d`.
+_FORMULA = ("=", "+", "-", "@", "\uff1d", "\uff0b", "\uff0d", "\uff20")
+# Also given a `'`: a tab (on OWASP's list) and a `'` itself, so that one leading `'` is always
+# Sijl's and removing it gives the text back.
+_PREFIXED = ("\t", "'")
+
+
+def report_csv(report: Report, table: str) -> str:
+    """One table of the report as CSV: a header row, then one row per counted commit
+    (`commits`, with its repository), per delivery (`deliveries`, yours then merged for others)
+    or per ticket (`tickets`), in the JSON's order. RFC 4180 (`csv`, `\\r\\n` line ends), UTF-8
+    with no byte order mark. A null is an empty cell and a boolean `true` or `false`. Text goes
+    through `printable()` (one line per cell, nothing a terminal acts on), and a cell that would
+    start a formula gets a leading `'`, so a spreadsheet shows it as text. Every cell is quoted:
+    a spreadsheet that splits on `;` or a tab (Excel where `,` is the decimal sign, LibreOffice by
+    default) cannot cut one in two and start a formula after the separator (ADR 0012)."""
+    data = report_data(report)
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\r\n", quoting=csv.QUOTE_ALL)
+    writer.writerow(COLUMNS[table])
+    for item in _items(data, table):
+        writer.writerow(_cell(item[column]) for column in COLUMNS[table])  # none left out
+    return out.getvalue()
+
+
+def _items(data: dict, table: str) -> list[dict]:
+    """The JSON list `table` is made of, each item flattened to its columns: `lines` becomes
+    `lines_added`, `lines_removed` and `lines_binary`, each empty when `lines` is null."""
+    if table == "commits":
+        return [
+            {"repository": repo["name"], "path": repo["path"], **commit}
+            for repo in data["repositories"]
+            for commit in repo["commits"]
+        ]
+    if table == "deliveries":
+        flat = []
+        for delivery in data["deliveries"]:
+            item = dict(delivery)
+            lines = item.pop("lines")
+            for column in COLUMNS["deliveries"]:
+                if column.startswith("lines_"):
+                    item[column] = None if lines is None else lines[column.removeprefix("lines_")]
+            flat.append(item)
+        return flat
+    return data["tickets"]["rows"]
+
+
+def _cell(value: object) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    text = printable(" ".join(value) if isinstance(value, list) else str(value))
+    risky = text.startswith(_PREFIXED) or text.lstrip().startswith(_FORMULA)
+    return "'" + text if risky else text

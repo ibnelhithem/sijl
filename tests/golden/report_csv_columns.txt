@@ -1,0 +1,4 @@
+schema_version 1
+commits	repository,path,sha,date,day,subject,kind,area,breaking,conventional,url,copies,delivered_via,squash_merge
+deliveries	repository,path,forge,number,ref,title,merge_sha,merged_on,yours,role,merged_by,squash,commits,your_commits,lines_added,lines_removed,lines_binary,tickets,url
+tickets	key,commits,deliveries,first,last,url

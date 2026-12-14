@@ -1,12 +1,13 @@
-# The report as data — `sijl report --format json`
+# The report as data — `sijl report --format json` or `--format csv`
 
 The Markdown report is written for people. When you want its numbers somewhere else — a
 spreadsheet for your own review notes, a script that compares two periods, another tool — ask
-for the same report as JSON:
+for the same report as JSON, or one of its tables as CSV (see [CSV](#csv-one-table-at-a-time)):
 
 ```sh
 sijl report --format json --out review.json
 sijl report --format json --last 6m | python -m json.tool
+sijl report --format csv --table commits --out commits.csv
 ```
 
 It is the same report: the same repositories, period and identities, built once, so every
@@ -68,10 +69,49 @@ names.
 
 ### What works only with Markdown
 
-`--template` and `--allow-template-links` lay out Markdown; with `--format json` they are a
-usage error (exit code 2). `--out` keeps every rule of the report (see
+`--template` and `--allow-template-links` lay out Markdown; with `--format json` or
+`--format csv` they are a usage error (exit code 2). `--out` keeps every rule of the report (see
 [Where `--out` writes](report.md#where---out-writes)); the data goes only to standard output or
 to that file, and `Wrote …` to the error stream.
+
+## CSV: one table at a time
+
+A spreadsheet wants one table, so `--format csv` writes one, chosen with `--table`:
+
+- **`commits`** — one row per counted commit, with its repository: `repository`, `path`, `sha`, `date`, `day`, `subject`, `kind`, `area`, `breaking`, `conventional`, `url`, `copies`, `delivered_via`, `squash_merge`.
+- **`deliveries`** — one row per merge request or pull request, yours then the ones you merged
+  for others: `repository`, `path`, `forge`, `number`, `ref`, `title`, `merge_sha`, `merged_on`, `yours`, `role`, `merged_by`, `squash`, `commits`, `your_commits`, `lines_added`, `lines_removed`, `lines_binary`, `tickets`, `url`.
+- **`tickets`** — one row per ticket of your Jira projects: `key`, `commits`, `deliveries`, `first`, `last`, `url`.
+
+The columns are the JSON's fields of that list, with the same names and meanings (see
+[Every field](#every-field)): `lines_added` is `lines.added`, and a list such as `tickets` or
+`copies` is one cell, its items separated by a space.
+
+- **The file**: a header row, then the rows; UTF-8 without a byte order mark, every cell in
+  double quotes (RFC 4180: a `"` inside is written `""`), lines ending in `\r\n`. If a
+  spreadsheet shows accented letters wrongly, open the file through its import command and
+  choose UTF-8 (in Excel: *Data* → *From Text/CSV*). The quotes keep a cell whole even where a
+  spreadsheet splits on `;` or a tab rather than `,`.
+- **Values**: an empty cell for `null`, `true` or `false` for a yes-or-no, dates as in the JSON.
+  A spreadsheet may still turn some text into a date or a number of its own — a ticket key such
+  as `DEC-12`, a SHA made only of digits: if one does, import the file and mark those columns
+  as text.
+- **Text a spreadsheet would run.** A cell that starts with `=`, `+`, `-` or `@` (also after
+  spaces, and in their full-width forms `＝＋－＠`) or with a tab could be read as a formula — a
+  commit subject such as `=HYPERLINK(…)` would become a link, or worse. Such a cell starts with
+  `'` instead, which spreadsheets show as text: `'=HYPERLINK(…)`, `'-fixed the build`. A cell
+  that already starts with `'` gets one more (`''quoted`), so a leading `'` is always Sijl's:
+  remove one and you have the text as written. Nothing else is changed; the JSON has every text
+  as written.
+- **One line per cell.** Anything a terminal would act on, or that hides what a text is, is
+  written as a visible code (`\x1b`, a carriage return as `\x0d`), as Sijl prints it
+  everywhere.
+- **The caveats** cannot fit in a table, so each goes to the error stream as a line
+  `sijl: caveat: …`, and standard output holds only the table. Save them with
+  `2> caveats.txt` if you keep the table.
+
+`--table` works only with `--format csv`, and `--format csv` needs it: either mistake, or a table
+name that is not one of the three, stops the command before anything is read (exit code 2).
 
 ## Versions
 
@@ -80,6 +120,12 @@ The JSON's shape is described by a [JSON Schema](https://json-schema.org/) that 
 [in the repository](../src/sijl/schemas/report.schema.json)). Every object lists all its fields,
 and no other field may appear, so a file validates against the schema of the Sijl version that
 wrote it.
+
+The CSV columns follow the same rule: one is renamed, removed, moved or changed only when the
+JSON's field is, with a raised `schema_version`; a new column is added at the end of its table.
+A CSV file has no line for its version (a table has nowhere to put one): its columns are those
+of the JSON's `schema_version` that the same Sijl writes (`sijl report --format json`), and the
+CHANGELOG names every change to them.
 
 **`schema_version`** says which shape a file has. It is `1` today, and the rule is the one
 [`sijl identities --json`](identities.md) and [the template fields](template-fields.md) follow:

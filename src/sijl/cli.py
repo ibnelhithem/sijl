@@ -54,7 +54,7 @@ from sijl.config import (
 )
 from sijl.configedit import Edit, EditRefused
 from sijl.discover import discover, listing_json, render_listing
-from sijl.export import report_json
+from sijl.export import TABLES, report_csv, report_json
 from sijl.git import GitError, GitRunner, SshRunner
 from sijl.identity import IdentitySet
 from sijl.outfile import OutRefused, Place, check_new, create_new, places
@@ -65,7 +65,7 @@ from sijl.refreshed import refreshed
 from sijl.remotes import Forges
 from sijl.render.markdown import CustomTemplate, check, read_template, render_report
 from sijl.render.safety import TemplateProblem
-from sijl.report import Report, build_listing, build_report
+from sijl.report import Report, build_listing, build_report, caveats
 from sijl.text import printable, printable_block
 from sijl.window import NoPeriod, Window
 
@@ -407,22 +407,33 @@ def report(
         str,
         typer.Option(
             "--format",
-            help="markdown (the default), or json: the same report as data, every number, "
-            "commit, delivery and ticket, with a versioned schema that ships with Sijl.",
+            help="markdown (the default); json: the same report as data, every number, "
+            "commit, delivery and ticket, with a versioned schema that ships with Sijl; or csv: "
+            "one of its tables, chosen with --table.",
             show_default=False,
         ),
     ] = "markdown",
+    table: Annotated[
+        str | None,
+        typer.Option(
+            "--table",
+            help="With --format csv: commits, deliveries or tickets. The caveats go to the "
+            "error stream.",
+            show_default=False,
+        ),
+    ] = None,
     config: ConfigOption = None,
 ) -> None:
-    """Summarise the commits you authored in a period, as Markdown.
+    """Summarise the commits you authored in a period.
 
     It needs the email addresses you commit with, a folder to search (or a repository) and a
     period: give them as flags, or set them once in the config file (`sijl config show` names
-    it). A flag replaces the file's value for one run. With --format json, the same report is
-    written as data.
+    it). A flag replaces the file's value for one run. The report is Markdown; with --format
+    json, the same report is written as data; with --format csv, one of its tables (--table
+    commits, deliveries or tickets).
 
     Example: sijl report --author-email you@example.com --root ~/code --last 6m --out review.md"""
-    _check_format(output_format, template=template, allow_links=allow_template_links)
+    _check_format(output_format, table=table, template=template, allow_links=allow_template_links)
     loaded = _load(
         config,
         _scan_flags(root=root, repo=repo, author_email=author_email, since=since, until=until,
@@ -438,6 +449,8 @@ def report(
         _out(lambda: check_out(target, scanned, cwd=Path.cwd()), target)
     if output_format == "json":
         text = report_json(summary)
+    elif output_format == "csv" and table is not None:
+        text = report_csv(summary, table)
     else:
         try:
             text = render_report(summary, custom, allow_links=allow_template_links).text
@@ -445,19 +458,31 @@ def report(
             _fail(str(exc), EXIT_USAGE)
     if target is None:
         typer.echo(text, nl=False)
-        return
-    # decided again on the very folder written into: a link swapped in meanwhile changes nothing
-    _out(lambda: write_out(target, text, scanned, cwd=Path.cwd()), target)
-    typer.echo(printable(f"Wrote {out}"), err=True)
+    else:  # decided again on the very folder written into: a link swapped in changes nothing
+        _out(lambda: write_out(target, text, scanned, cwd=Path.cwd()), target)
+        typer.echo(printable(f"Wrote {out}"), err=True)
+    if output_format == "csv":  # a table has no room for them: nothing is left out unsaid
+        for line in caveats(summary):
+            typer.echo(f"sijl: caveat: {printable(line)}", err=True)
 
 
-FORMATS = ("markdown", "json")  # `report --format`
+FORMATS = ("markdown", "json", "csv")  # `report --format`
 
 
-def _check_format(output_format: str, *, template: Path | None, allow_links: bool) -> None:
-    """`--format`, and the flags only Markdown has: usage errors before anything is read."""
+def _check_format(
+    output_format: str, *, table: str | None, template: Path | None, allow_links: bool
+) -> None:
+    """`--format`, `--table`, and the flags only Markdown has: usage errors before anything is
+    read."""
+    tables = ", ".join(TABLES[:-1]) + f" or {TABLES[-1]}"
     if output_format not in FORMATS:
-        _fail("--format must be markdown or json", EXIT_USAGE)
+        _fail("--format must be markdown, json or csv", EXIT_USAGE)
+    if table is not None and output_format != "csv":
+        _fail("--table works only with --format csv", EXIT_USAGE)
+    if output_format == "csv" and table is None:
+        _fail(f"--format csv needs --table {tables}", EXIT_USAGE)
+    if table is not None and table not in TABLES:
+        _fail(f"--table must be {tables}", EXIT_USAGE)
     if output_format != "markdown" and template is not None:
         _fail("--template works only with --format markdown", EXIT_USAGE)
     if output_format != "markdown" and allow_links:

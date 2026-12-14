@@ -67,7 +67,7 @@ def test_command_help_is_wrapped_by_the_terminal_not_the_source() -> None:
     """A docstring's own line breaks would cut sentences in two: each paragraph is one line,
     wrapped at the terminal's width."""
     lines = [" ".join(line.split()) for line in help_text().splitlines()]  # any column width
-    assert "report Summarise the commits you authored in a period, as Markdown." in lines
+    assert "report Summarise the commits you authored in a period." in lines
     assert "digest Write your period's evidence as compact text with ids to cite." in lines
     assert "repos List the repositories Sijl finds, and each path it did not scan." in lines
     commands = (cli.report, cli.digest_command, cli.repos, cli.identities, cli.ask_command)

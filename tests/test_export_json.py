@@ -407,7 +407,7 @@ def test_markdown_stays_the_default(repos):
 @pytest.mark.parametrize(
     ("more", "said"),
     [
-        (["--format", "xml"], "--format must be markdown or json"),
+        (["--format", "xml"], "--format must be markdown, json or csv"),
         (["--format", "json", "--template", "mine.md.j2"], "--template works only with"),
         (["--format", "json", "--allow-template-links"], "--allow-template-links works only"),
     ],
