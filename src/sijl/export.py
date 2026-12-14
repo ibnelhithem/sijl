@@ -298,12 +298,13 @@ def report_csv(report: Report, table: str) -> str:
     writer = csv.writer(out, lineterminator="\r\n", quoting=csv.QUOTE_ALL)
     writer.writerow(COLUMNS[table])
     for item in _items(data, table):
-        writer.writerow(_cell(item.get(column)) for column in COLUMNS[table])
+        writer.writerow(_cell(item[column]) for column in COLUMNS[table])  # none left out
     return out.getvalue()
 
 
 def _items(data: dict, table: str) -> list[dict]:
-    """The JSON list `table` is made of, each item flattened to its columns."""
+    """The JSON list `table` is made of, each item flattened to its columns: `lines` becomes
+    `lines_added`, `lines_removed` and `lines_binary`, each empty when `lines` is null."""
     if table == "commits":
         return [
             {"repository": repo["name"], "path": repo["path"], **commit}
@@ -313,8 +314,12 @@ def _items(data: dict, table: str) -> list[dict]:
     if table == "deliveries":
         flat = []
         for delivery in data["deliveries"]:
-            lines = delivery["lines"] or {}
-            flat.append({**delivery, **{f"lines_{k}": v for k, v in lines.items()}})
+            item = dict(delivery)
+            lines = item.pop("lines")
+            for column in COLUMNS["deliveries"]:
+                if column.startswith("lines_"):
+                    item[column] = None if lines is None else lines[column.removeprefix("lines_")]
+            flat.append(item)
         return flat
     return data["tickets"]["rows"]
 

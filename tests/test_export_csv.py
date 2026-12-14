@@ -21,7 +21,14 @@ from typer.testing import CliRunner
 
 from sijl import __version__
 from sijl.cli import app
-from sijl.export import COLUMNS, SCHEMA_PATH, TABLES, report_csv, report_data
+from sijl.export import (
+    COLUMNS,
+    SCHEMA_PATH,
+    SCHEMA_VERSION,
+    TABLES,
+    report_csv,
+    report_data,
+)
 from sijl.git import GitRunner
 from sijl.identity import IdentitySet
 from sijl.report import Report, build_report
@@ -29,6 +36,7 @@ from tests.gitfactory import ME, PERIOD_ARGS, REVIEW_PERIOD, RepoBuilder
 from tests.test_report_golden import MINE, scenario
 
 GOLDEN = Path(__file__).parent / "golden"
+COLUMNS_SNAPSHOT = GOLDEN / "report_csv_columns.txt"
 UPDATE = os.environ.get("UPDATE_GOLDEN") == "1"
 SCHEMA = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
 runner = CliRunner()
@@ -75,8 +83,9 @@ def test_each_table_is_the_jsons_list_row_for_row(built, name):
 
 
 def test_the_columns_follow_the_jsons_fields():
-    """A column is a field of the JSON list's items (lists and nested objects flattened), so a
-    field renamed in the schema cannot leave a column behind."""
+    """A column is a field of the JSON list's items (a nested object flattened, `lines.added` →
+    `lines_added`), so a field added, renamed or removed in the schema cannot leave a column
+    behind or go without one."""
     items = {
         "commits": SCHEMA["$defs"]["commit"]["properties"],
         "deliveries": SCHEMA["$defs"]["delivery"]["properties"],
@@ -84,10 +93,45 @@ def test_the_columns_follow_the_jsons_fields():
     }
     extra = {"commits": {"repository", "path"}, "deliveries": set(), "tickets": set()}
     for name in TABLES:
-        fields = set(items[name]) | extra[name]
-        flat = {f"lines_{part}" for part in ("added", "removed", "binary")}
-        fields = (fields - {"lines"}) | (flat if "lines" in items[name] else set())
+        fields = set(extra[name])
+        for field, shape in items[name].items():
+            inner = shape.get("properties", {})
+            fields |= {f"{field}_{part}" for part in inner} if inner else {field}
         assert set(COLUMNS[name]) == fields, name
+
+
+def test_a_column_leaves_or_moves_only_with_a_raised_schema_version():
+    """ADR 0012: the columns are read by position as well as by name, so a new one goes at the
+    end of its table, and one renamed, removed or moved waits for a raised `schema_version`."""
+    first = [f"schema_version {SCHEMA_VERSION}"]  # no snapshot yet: nothing can have moved
+    exists = COLUMNS_SNAPSHOT.exists()
+    before = COLUMNS_SNAPSHOT.read_text(encoding="utf-8").splitlines() if exists else first
+    was = int(before[0].removeprefix("schema_version "))
+    for line in before[1:]:
+        name, columns = line.split("\t")
+        old = tuple(columns.split(","))
+        if COLUMNS[name][: len(old)] != old:
+            assert was < SCHEMA_VERSION, f"a {name} column left or moved: raise SCHEMA_VERSION"
+    if UPDATE:
+        COLUMNS_SNAPSHOT.write_text(_columns_snapshot(), encoding="utf-8")
+    assert COLUMNS_SNAPSHOT.read_text(encoding="utf-8") == _columns_snapshot(), (
+        "the columns changed: run UPDATE_GOLDEN=1 uv run pytest tests/test_export_csv.py and "
+        "review the diff of tests/golden/report_csv_columns.txt"
+    )
+
+
+def _columns_snapshot() -> str:
+    lines = [f"schema_version {SCHEMA_VERSION}"]
+    lines += [f"{name}\t{','.join(COLUMNS[name])}" for name in TABLES]
+    return "\n".join(lines) + "\n"
+
+
+def test_a_column_with_no_field_stops_the_export(built, monkeypatch):
+    """A column whose field has gone is a mistake to see, not a column of empty cells."""
+    _, report = built
+    monkeypatch.setitem(COLUMNS, "tickets", (*COLUMNS["tickets"], "owner"))
+    with pytest.raises(KeyError, match="owner"):
+        report_csv(report, "tickets")
 
 
 def test_the_docs_list_every_tables_columns():
