@@ -116,9 +116,11 @@ class GitRunner:
     """Runs `git -C <repo> ...` with the protections above and returns raw stdout bytes.
 
     `mailmap`: your personal mailmap (`identity.mailmap`, issue #15), an absolute path handed to
-    every command as `-c mailmap.file=…`: git applies it after the repository's own `.mailmap`,
-    its lines winning for an address both map, and it replaces a `mailmap.file` from any git
-    config. git parses the file; Sijl never reads its text (ADR 0013)."""
+    every command as `-c mailmap.file=…`: git reads it after the repository's own `.mailmap`,
+    each of its lines replacing the repository's line for the same old address (a line naming
+    an old name and address still beats one naming the address alone), and it replaces a
+    `mailmap.file` from any git config. git parses the file; Sijl never reads its text
+    (ADR 0013)."""
 
     def __init__(
         self,

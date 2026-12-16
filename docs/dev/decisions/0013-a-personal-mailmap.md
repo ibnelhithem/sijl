@@ -17,9 +17,13 @@ git has the mechanism already: `mailmap.file` names an extra mailmap applied on 
 repository's own. Checked with git 2.43 in a throwaway repository:
 
 - `git -c mailmap.file=FILE log --format=%aE` reads the repository's `.mailmap` first, then
-  FILE; for an address both map, FILE's line wins, and every other line of both applies;
+  FILE; a line of FILE replaces the repository's line for the same old address, field by field
+  (a line without a new name keeps the name), and every other line of both applies. A line
+  naming an old name and address is preferred over one naming the address alone, wherever each
+  is (found by the independent review);
 - a `-c mailmap.file=` replaces a `mailmap.file` from `~/.gitconfig` (one value of the key);
-- a FILE that does not exist, or is a folder, is skipped silently with exit code 0;
+- a FILE that does not exist, or is a folder, is skipped silently with exit code 0, and one git
+  cannot read only gets a warning on its error stream, which Sijl shows only when git fails;
 - a `mailmap.file` in `~/.gitconfig` is already applied to Sijl's reads today, since Sijl keeps
   `HOME` and the user's global config.
 
@@ -30,8 +34,9 @@ repository's own. Checked with git 2.43 in a throwaway repository:
 2. **git applies it**: `GitRunner(mailmap=path)` adds `-c mailmap.file=<path>` to every command,
    after the fixed safe settings. Sijl never reads the file's text.
 3. **git's precedence, unchanged and documented**: the repository's `.mailmap`, then yours,
-   yours winning for an address both map. Matching stays exact: the address as written or
-   after the mailmaps.
+   yours replacing its line for the same address, with git's two exceptions (a line naming the
+   old name too wins; a line without a new name keeps the name) in the docs and pinned by
+   tests. Matching stays exact: the address as written or after the mailmaps.
 4. **Checked before the scan**: the path must be a regular file that opens for reading; a
    missing file, a folder or one without permission stops the run with exit code 2, naming
    the setting and where it was set.
@@ -41,6 +46,12 @@ repository's own. Checked with git 2.43 in a throwaway repository:
    builds that runner for `report`, `digest`, `ask` and `identities`.
 7. **`sijl identities` keeps its words**: "`.mailmap`" in its lines covers your file too, which
    the docs say; the JSON's `mailmap` list already shows each address as mapped.
+8. **A name rides on an address only when a mailmap gave it.** The review found that a line
+   mapping an address alone (`<alex@…> <pair@station…>`) keeps the name as written, and the
+   digest's redactor then took a colleague's name for the user's, because it came with the
+   user's address. `git.mailmapped()` now gives the redactor the name after the mailmaps only
+   when a mailmap changed it. The gap existed with a repository's `.mailmap` too; it is closed
+   for both.
 
 ## Alternatives considered
 
@@ -57,6 +68,8 @@ repository's own. Checked with git 2.43 in a throwaway repository:
   Claude could keep a colleague's name.
 - **Let git skip a missing file.** Rejected: the user set the path to count more commits; a typo
   that silently counts none is the worst outcome ("No silent loss").
+- **Only document "write your name in every line".** Rejected (decision 8): a privacy rule
+  that depends on how a file is written fails silently the day one line is not.
 - **Accept a relative path, relative to the config file.** Rejected: one more rule to learn for
   a path written once; `~/…` covers the usual place.
 - **Combine it with a `mailmap.file` from git config.** Not possible: git reads one value of the
@@ -71,5 +84,7 @@ repository's own. Checked with git 2.43 in a throwaway repository:
 - The file is personal data: Sijl reads it only through git and never writes or copies it. A
   colleague's name it gives is replaced in the digest like any other name, before anything is
   sent to Claude.
+- A user whose own name was only ever written under an address mapped by a line without a
+  name sees it replaced in their own digest: the safe side of decision 8.
 - Any later setting git would ignore silently when wrong gets the same check before the scan
   (`docs/dev/code/git.md`).
