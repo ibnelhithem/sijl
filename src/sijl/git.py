@@ -363,23 +363,41 @@ def parse_log_z(out: bytes) -> list[RawCommit]:
     return commits
 
 
+def mailmapped(written: tuple[str, str], mapped: tuple[str, str]) -> tuple[str, str] | None:
+    """A person after the mailmaps, as the digest's redactor may learn them: None when no
+    mailmap changed them, and the name only when a mailmap gave it. A line that maps an address
+    alone (`<alex@…> <pair@…>`) keeps the name as written, and that name stays its writer's:
+    it must not become the user's by riding on the new address (issue #15, ADR 0013)."""
+    if mapped == written:
+        return None
+    name, email = mapped
+    return (name if name != written[0] else "", email)
+
+
 def parse_people_z(out: bytes) -> set[tuple[str, str]]:
-    """(name, email) of everyone in the records of `git log -z --format=PEOPLE_FORMAT`: the four
-    identities of each commit, every trailer whose value is `Name <address>`, and the name a
-    `…-by:` trailer gives without an address (email ""). Blank names are left out."""
+    """(name, email) of everyone in the records of `git log -z --format=PEOPLE_FORMAT`: author
+    and committer as written, each after the mailmaps as `mailmapped()` gives it (its name blank
+    when no mailmap gave one), every trailer whose value is `Name <address>`, and the name a
+    `…-by:` trailer gives without an address (email ""). Other blank names are left out."""
     people: set[tuple[str, str]] = set()
+    mapped: set[tuple[str, str]] = set()
     for chunk in out.split(b"\x00"):
         fields = chunk.decode("utf-8", "replace").lstrip("\n").split(_FIELD, 8)
         if len(fields) != 9:
             continue  # the empty tail after the last NUL
-        people.update(zip(fields[0:8:2], fields[1:8:2], strict=True))
+        an, ae, a_name, a_email, cn, ce, c_name, c_email = fields[:8]
+        people.update({(an, ae), (cn, ce)})
+        for written, after in (((an, ae), (a_name, a_email)), ((cn, ce), (c_name, c_email))):
+            person = mailmapped(written, after)
+            if person is not None and person[1]:
+                mapped.add(person)
         for key, value in _parse_trailers(fields[8]):
             person = _PERSON.match(value)
             if person is not None:
                 people.add((person["name"].strip().strip('"'), person["email"].strip()))
             elif key.endswith("-by"):
                 people.add((value, ""))
-    return {(name, email) for name, email in people if name.strip()}
+    return {(name, email) for name, email in people if name.strip()} | mapped
 
 
 def parse_graph_z(out: bytes) -> list[GraphNode]:

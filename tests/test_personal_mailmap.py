@@ -16,10 +16,12 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from sijl import ai
 from sijl.cli import app
 from sijl.config import InvalidSetting, Settings, load_settings
-from sijl.git import GitRunner
+from sijl.git import PEOPLE_FORMAT, GitRunner, parse_people_z
 from tests.gitfactory import COLLEAGUE, ME, PERIOD_ARGS, RepoBuilder, Who
+from tests.test_cli_ask import KEY, QUESTION, FakeClaude, claude  # noqa: F401
 
 OLD_LAPTOP = Who("Alex Example", "alex@old-laptop.example.test")
 OLD_SAM = Who("S. C.", "sam.old@acme.test")  # Sam, under an address Sam no longer uses
@@ -132,12 +134,49 @@ def test_the_repositorys_own_mailmap_still_applies_beside_it(tmp_path, repos):
 
 
 def test_for_an_address_both_map_the_personal_mailmap_wins(tmp_path, repos):
-    """git's own order: the repository's `.mailmap`, then `mailmap.file`, whose line wins."""
+    """git's own order: the repository's `.mailmap`, then `mailmap.file`, whose line replaces
+    the repository's line for the same address."""
     (repos / "app" / ".mailmap").write_text(f"{COLLEAGUE.name} <{COLLEAGUE.email}> "
                                             f"<{OLD_LAPTOP.email}>\n")  # fmt: skip
     assert counted(*report_args(repos)) == 1
     file = config(tmp_path, str(mailmap(tmp_path, MINE)))
     assert counted(*report_args(repos), "--config", str(file)) == 2
+
+
+def test_a_line_that_also_names_the_old_name_beats_one_that_names_the_address_alone(
+    tmp_path, repos
+):
+    """git prefers the line matching a commit's name and address over one matching its address
+    only, wherever each comes from: a repository line `… Alex Example <old>` keeps the commit
+    from a personal line `… <old>`. Writing the old name in yours too wins again (the docs say
+    so)."""
+    old = f"{OLD_LAPTOP.name} <{OLD_LAPTOP.email}>"
+    (repos / "app" / ".mailmap").write_text(f"{COLLEAGUE.name} <{COLLEAGUE.email}> {old}\n")
+    file = config(tmp_path, str(mailmap(tmp_path, MINE)))
+    assert counted(*report_args(repos), "--config", str(file)) == 1  # the repository's line won
+    file = config(tmp_path, str(mailmap(tmp_path, f"{ME.name} <{ME.email}> {old}")))
+    assert counted(*report_args(repos), "--config", str(file)) == 2
+
+
+def test_a_mailmap_file_in_git_config_applies_until_identity_mailmap_replaces_it(tmp_path, repos):
+    """git reads one `mailmap.file`: the one in your git config applies to Sijl's reads today,
+    and `identity.mailmap` (on git's command line) replaces it, never adds to it."""
+    global_config = Path(os.environ["GIT_CONFIG_GLOBAL"])
+    in_git_config = mailmap(tmp_path / "git", MINE)
+    global_config.write_text(f"[mailmap]\n\tfile = {in_git_config}\n")
+    try:
+        assert counted(*report_args(repos)) == 2
+        file = config(tmp_path, str(mailmap(tmp_path, "# nothing mapped")))
+        assert counted(*report_args(repos), "--config", str(file)) == 1
+    finally:
+        global_config.write_text("")
+
+
+def test_git_itself_skips_a_mailmap_file_that_is_not_there(tmp_path, repos):
+    """Why Sijl checks the file: git maps nothing and says nothing, with exit code 0."""
+    git = GitRunner(mailmap=tmp_path / "no-such-mailmap")
+    out = git.run(repos / "app", "log", "-z", "--format=%aE")
+    assert OLD_LAPTOP.email in out.decode()
 
 
 # ---------------------------------------------------------------- a file git would ignore
@@ -190,10 +229,11 @@ def test_identities_shows_the_address_as_written_and_as_mapped(tmp_path, repos):
 
 
 def test_the_digest_redacts_a_name_only_the_personal_mailmap_gives(tmp_path, repos):
-    """Sam once committed as "S. C."; Alex's mailmap gives Sam's name. The digest's redactor reads
-    every name after the mailmaps, so "Sam Colleague" in Alex's subject is replaced too."""
+    """Sam once committed as "S. C.", before the period; Alex's mailmap gives Sam's name. The
+    digest's redactor reads every name in the whole history after the mailmaps, with its own
+    runner, so "Sam Colleague" in Alex's subject is replaced too."""
     app_repo = RepoBuilder.existing(repos / "app")
-    app_repo.commit("docs: setup notes", at="2026-05-07T10:00:00+02:00", who=OLD_SAM)
+    app_repo.commit("docs: setup notes", at="2025-01-07T10:00:00+02:00", who=OLD_SAM)
     app_repo.commit(f"fix: the review notes from {COLLEAGUE.name}", at="2026-05-08T10:00:00+02:00")
     sams = f"{COLLEAGUE.name} <{COLLEAGUE.email}> <{OLD_SAM.email}>"
 
@@ -205,3 +245,68 @@ def test_the_digest_redacts_a_name_only_the_personal_mailmap_gives(tmp_path, rep
     assert COLLEAGUE.name in digest()  # unknown to Sijl: no commit carries the name
     file = config(tmp_path, str(mailmap(tmp_path, MINE, sams)))
     assert COLLEAGUE.name not in digest("--config", str(file))
+
+
+def test_ask_sends_no_name_only_the_personal_mailmap_gives(
+    tmp_path,
+    repos,
+    claude,  # noqa: F811
+):
+    """`ask` builds its redactor's runner as `digest` does: the request never holds the name."""
+    app_repo = RepoBuilder.existing(repos / "app")
+    app_repo.commit("docs: setup notes", at="2025-01-07T10:00:00+02:00", who=OLD_SAM)
+    app_repo.commit(f"fix: the review notes from {COLLEAGUE.name}", at="2026-05-08T10:00:00+02:00")
+    sams = f"{COLLEAGUE.name} <{COLLEAGUE.email}> <{OLD_SAM.email}>"
+    file = config(tmp_path, str(mailmap(tmp_path, MINE, sams)))
+    claude.replies = [("Nothing to cite.", "end_turn", 0, 0)]
+    result = runner.invoke(app, ["ask", QUESTION, *report_args(repos), *PERIOD_ARGS,
+                                 "--config", str(file)], env=KEY, input="y\n")  # fmt: skip
+    assert result.exit_code in (0, 3), result.output  # 3: the answer cites nothing
+    (sent,) = claude.sent
+    exact = ai.render_exact(sent, destination=claude.destination)
+    assert "the review notes from" in exact and COLLEAGUE.name not in exact
+
+
+# ------------------------------------------------ a mailmap line that maps an address alone
+
+
+PAIRING = Who(COLLEAGUE.name, "pair@station.test")  # a shared pairing station, Sam at the keys
+
+
+def test_a_line_mapping_an_address_alone_does_not_make_a_name_yours(tmp_path, repos):
+    """`<alex@…> <pair@station.test>` gives Alex the station's commits, and git keeps the name
+    as written: "Sam Colleague", now with Alex's address. A name is the user's only when it was
+    written with one of their addresses, or a mailmap line gave it with one: Sam's stays Sam's,
+    and the digest replaces it."""
+    app_repo = RepoBuilder.existing(repos / "app")
+    app_repo.commit("feat: at the pairing station", at="2026-05-07T10:00:00+02:00", who=PAIRING)
+    app_repo.commit(f"fix: the review notes from {COLLEAGUE.name}", at="2026-05-08T10:00:00+02:00")
+    file = config(tmp_path, str(mailmap(tmp_path, MINE, f"<{ME.email}> <{PAIRING.email}>")))
+    result = runner.invoke(app, ["digest", *report_args(repos), *PERIOD_ARGS, "--config",
+                                 str(file)])  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert "at the pairing station" in result.stdout  # counted: the user's own statement
+    assert COLLEAGUE.name not in result.stdout
+
+
+def test_a_person_after_the_mailmaps_keeps_a_name_only_a_mailmap_gave():
+    """`parse_people_z`, one commit: author as written, author after the mailmaps (the address
+    changed, the name not), committer twice the same, no trailer."""
+    record = "\x1f".join(
+        [
+            COLLEAGUE.name,
+            PAIRING.email,
+            COLLEAGUE.name,
+            ME.email,
+            COLLEAGUE.name,
+            PAIRING.email,
+            COLLEAGUE.name,
+            PAIRING.email,
+            "",
+        ]
+    )
+    people = parse_people_z(f"{record}\x00".encode())
+    assert (COLLEAGUE.name, PAIRING.email) in people  # as written: Sam's name, Sam's commit
+    assert (COLLEAGUE.name, ME.email) not in people  # the mailmap never gave Alex this name
+    assert ("", ME.email) in people  # the address after the mailmap, no name
+    assert PEOPLE_FORMAT.startswith("%an%x1f%ae%x1f%aN%x1f%aE")  # the order read above
