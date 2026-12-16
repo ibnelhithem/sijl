@@ -22,11 +22,13 @@ whole to a private file (`_PreviewFiles`) and a summary is shown.
 
 import atexit
 import contextlib
+import errno
 import inspect
 import os
 import shlex
 import shutil
 import signal
+import stat
 import sys
 import tempfile
 from collections.abc import Callable
@@ -146,27 +148,43 @@ def _git(loaded: Loaded) -> GitRunner:
     given = loaded.settings.mailmap
     if not given:
         return GitRunner()
-    path = Path(given).expanduser()
-    if not path.exists():
-        reason = "it does not exist"
-    elif not path.is_file():
-        reason = "it is a folder" if path.is_dir() else "it is not a regular file"
-    else:
-        try:
-            with path.open("rb"):
-                return GitRunner(mailmap=path)
-        except OSError as exc:
-            reason = exc.strerror or "it cannot be opened"
+    path = Path(given).expanduser()  # Settings has checked that it expands
+    reason = _unreadable(path)
+    if reason is None:
+        return GitRunner(mailmap=path)
     source = loaded.sources["identity.mailmap"]
-    where = (
-        f"set by ${source.removeprefix('env ')}"
-        if source.startswith("env ")
-        else (f"set in {loaded.path}")
-    )
+    if source.startswith("env "):
+        where = f"set by ${source.removeprefix('env ')}"
+    else:
+        where = f"set in {loaded.path}"
+    shown = given if str(path) == given else f"{given} ({path})"
     _fail(
-        printable(f"identity.mailmap — {given} is not a file Sijl can read ({reason}); {where}"),
+        printable(f"identity.mailmap — {shown} is not a file Sijl can read ({reason}); {where}"),
         EXIT_USAGE,
     )
+
+
+def _unreadable(path: Path) -> str | None:
+    """Why git could not read the file at `path`, or None when it can. One `stat` first: only a
+    regular file is opened, as opening a FIFO would wait for a writer. The file is opened and
+    closed, never read: its format is git's to parse."""
+    try:
+        found = path.stat()
+    except ValueError:  # a NUL in the path: no file has that name
+        return "it does not exist"
+    except OSError as exc:
+        if exc.errno in (errno.ENOENT, errno.ENOTDIR):
+            return "it does not exist"
+        return exc.strerror or "it cannot be looked at"
+    if stat.S_ISDIR(found.st_mode):
+        return "it is a folder"
+    if not stat.S_ISREG(found.st_mode):
+        return "it is not a regular file"
+    try:
+        with path.open("rb"):
+            return None
+    except OSError as exc:
+        return exc.strerror or "it cannot be opened"
 
 
 def _missing(what: str, flag: str, key: str, loaded: Loaded) -> NoReturn:

@@ -188,22 +188,68 @@ def _unusable(tmp_path: Path, how: str) -> str:
     if how == "folder":
         (tmp_path / "a-folder").mkdir()
         return str(tmp_path / "a-folder")
+    if how == "fifo":  # opening one would wait for a writer: refused before any open
+        os.mkfifo(tmp_path / "a-fifo")
+        return str(tmp_path / "a-fifo")
+    if how == "too long":
+        return str(tmp_path / ("m" * 300))
     locked = mailmap(tmp_path, MINE)
-    locked.chmod(0)
+    if how == "folder not searchable":
+        locked.parent.chmod(0o600)
+    else:
+        locked.chmod(0)
     return str(locked)
 
 
-@pytest.mark.parametrize("how", ["missing", "folder", "unreadable"])
-def test_a_file_git_would_ignore_is_a_configuration_error(tmp_path, repos, how):
-    if how == "unreadable" and os.geteuid() == 0:
+@pytest.mark.parametrize(
+    ("how", "reason"),
+    [
+        ("missing", "it does not exist"),
+        ("folder", "it is a folder"),
+        ("fifo", "it is not a regular file"),
+        ("unreadable", "Permission denied"),
+        ("folder not searchable", "Permission denied"),
+        ("too long", "File name too long"),
+    ],
+)
+def test_a_file_git_would_ignore_is_a_configuration_error(tmp_path, repos, how, reason):
+    if "Permission" in reason and os.geteuid() == 0:
         pytest.skip("root reads any file")
-    file = config(tmp_path, _unusable(tmp_path, how))
+    given = _unusable(tmp_path, how)
+    file = config(tmp_path, given)
+    result = runner.invoke(app, ["report", *report_args(repos), "--config", str(file),
+                                 *PERIOD_ARGS])  # fmt: skip
+    assert result.exit_code == 2, result.output
+    if (tmp_path / "personal").exists():
+        (tmp_path / "personal").chmod(0o700)  # so pytest can remove it
+    said = " ".join(result.stderr.split())
+    assert "identity.mailmap" in said and "is not a file Sijl can read" in said
+    assert f"({reason})" in said and f"set in {file}" in said and result.stdout == ""
+
+
+def test_a_nul_in_the_path_is_a_configuration_error(tmp_path, repos):
+    file = tmp_path / "config.toml"
+    file.write_text('[identity]\nmailmap = "/tmp/mail\\u0000map"\n', encoding="utf-8")
+    result = runner.invoke(app, ["report", *report_args(repos), "--config", str(file),
+                                 *PERIOD_ARGS])  # fmt: skip
+    assert result.exit_code == 2, result.output
+    assert "is not a file Sijl can read" in " ".join(result.stderr.split())
+
+
+def test_the_error_shows_where_home_led(tmp_path, repos, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    file = config(tmp_path, "~/missing-mailmap")
     result = runner.invoke(app, ["report", *report_args(repos), "--config", str(file),
                                  *PERIOD_ARGS])  # fmt: skip
     assert result.exit_code == 2, result.output
     said = " ".join(result.stderr.split())
-    assert "identity.mailmap" in said and "is not a file Sijl can read" in said
-    assert f"set in {file}" in said and result.stdout == ""
+    assert f"~/missing-mailmap ({tmp_path / 'home' / 'missing-mailmap'})" in said
+
+
+def test_a_home_folder_that_cannot_be_found_is_a_configuration_error():
+    with pytest.raises(InvalidSetting, match=r"identity\.mailmap") as caught:
+        Settings(mailmap="~no-such-user-sijl-test/mailmap")
+    assert caught.value.key == "identity.mailmap"
 
 
 def test_the_error_names_the_environment_variable_when_it_set_the_path(tmp_path, repos):

@@ -361,14 +361,22 @@ class Settings:
             raise InvalidSetting(choices[-1][0].key, _conflict(choices, lambda s: s.key))
         if self.max_depth < 1:
             raise InvalidSetting("scan.max_depth", "scan.max_depth must be at least 1")
-        if self.mailmap and not Path(self.mailmap).expanduser().is_absolute():
-            # git reads it from inside each repository it runs in: a relative path would name
-            # a different file in each (ADR 0013).
-            raise InvalidSetting(
-                "identity.mailmap",
-                "identity.mailmap — write the whole path to the file, or one from your home "
-                "folder (~/.config/sijl/mailmap)",
-            )
+        if self.mailmap:
+            try:
+                expanded = Path(self.mailmap).expanduser()
+            except RuntimeError:  # "~name" of no user, or no home folder to be found
+                raise InvalidSetting(
+                    "identity.mailmap",
+                    "identity.mailmap — its ~ names no home folder this computer knows",
+                ) from None
+            if not expanded.is_absolute():
+                # git reads it from inside each repository it runs in: a relative path would
+                # name a different file in each (ADR 0013).
+                raise InvalidSetting(
+                    "identity.mailmap",
+                    "identity.mailmap — write the whole path to the file, or one from your home "
+                    "folder (~/.config/sijl/mailmap)",
+                )
         if self.dedupe not in DEDUPE_MODES:
             modes = ", ".join(DEDUPE_MODES)
             raise InvalidSetting("scan.dedupe", f"scan.dedupe must be one of {modes}")
