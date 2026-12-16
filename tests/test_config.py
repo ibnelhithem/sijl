@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from sijl.config import ConfigError, Settings, load_settings, render_sources
+from sijl.config import SETTINGS, ConfigError, Settings, load_settings, render_sources
 from sijl.window import NoPeriod
 
 TODAY = date(2026, 10, 8)  # config show resolves presets against a fixed day, never the clock
@@ -416,3 +416,11 @@ def test_stale_after_defaults_to_30_days_and_is_written_as_last_is():
     assert load({"SIJL_STALE_AFTER": "1y"}).settings.stale_after == "1y"
     with pytest.raises(ConfigError, match=r"scan\.stale_after"):
         load({"SIJL_STALE_AFTER": "a month"})
+
+
+def test_every_setting_is_in_the_configuration_docs() -> None:
+    """A setting no page names is a setting no one can find: its key and its environment
+    variable are in docs/configuration.md's table."""
+    page = (Path(__file__).parent.parent / "docs" / "configuration.md").read_text(encoding="utf-8")
+    for setting in SETTINGS:
+        assert f"`{setting.key}`" in page and f"`{setting.env}`" in page, setting.key
