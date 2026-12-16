@@ -57,7 +57,7 @@ merged, and you merged 1 for colleagues (see *Delivered*).
 
 ```bash
 uv tool install sijl
-sijl --version                    # sijl 1.0.2
+sijl --version                    # sijl 1.1.0
 ```
 
 If your shell says `sijl: command not found`, run `uv tool update-shell` once and open a new
@@ -65,10 +65,10 @@ terminal.
 
 - **Upgrade:** `uv tool upgrade sijl` moves you to the newest release; your config file is not
   touched.
-- **One exact version:** `uv tool install "sijl==1.0.2"`. Keep the quotes: a range such as
-  `"sijl>=1.0.2"` needs them, or the shell reads `>` as a redirect. To move on from a pinned
+- **One exact version:** `uv tool install "sijl==1.1.0"`. Keep the quotes: a range such as
+  `"sijl>=1.1.0"` needs them, or the shell reads `>` as a redirect. To move on from a pinned
   version, install the next one you choose the same way.
-- **From a git tag:** `uv tool install git+https://github.com/ibnelhithem/sijl@v1.0.2`.
+- **From a git tag:** `uv tool install git+https://github.com/ibnelhithem/sijl@v1.1.0`.
 - **With pip:** `pip install sijl` works too, but only inside a virtual environment.
   `uv tool install` gives Sijl its own libraries, apart from your other Python tools.
 - **A command, not a library:** the `sijl` package on PyPI is the `sijl` command. The `sijl.*`
