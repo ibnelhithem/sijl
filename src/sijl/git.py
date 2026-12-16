@@ -113,7 +113,12 @@ def safe_env(base: Mapping[str, str] | None = None) -> dict[str, str]:
 
 
 class GitRunner:
-    """Runs `git -C <repo> ...` with the protections above and returns raw stdout bytes."""
+    """Runs `git -C <repo> ...` with the protections above and returns raw stdout bytes.
+
+    `mailmap`: your personal mailmap (`identity.mailmap`, issue #15), an absolute path handed to
+    every command as `-c mailmap.file=…`: git applies it after the repository's own `.mailmap`,
+    its lines winning for an address both map, and it replaces a `mailmap.file` from any git
+    config. git parses the file; Sijl never reads its text (ADR 0013)."""
 
     def __init__(
         self,
@@ -121,11 +126,13 @@ class GitRunner:
         timeout: float = 120.0,
         runner: Callable = subprocess.run,
         probe_timeout: float = PROBE_TIMEOUT,
+        mailmap: Path | None = None,
     ) -> None:
         self._timeout = timeout
         self._probe_timeout = min(probe_timeout, timeout)
         self._runner = runner
         self._env = safe_env()
+        self._mailmap = ("-c", f"mailmap.file={mailmap}") if mailmap is not None else ()
 
     def _spawn(
         self,
@@ -181,7 +188,8 @@ class GitRunner:
         env: Mapping[str, str] | None,
         timeout: float | None = None,
     ) -> bytes:
-        argv = ["git", "-C", str(cwd), "--no-pager", "--no-replace-objects", *_SAFE_CONFIG, *args]
+        argv = ["git", "-C", str(cwd), "--no-pager", "--no-replace-objects", *_SAFE_CONFIG]
+        argv += [*self._mailmap, *args]
         proc = self._spawn(args, argv, stdin, env, timeout)
         if proc.returncode != 0:
             raise GitError(args, proc.returncode, proc.stderr.decode("utf-8", "replace"))

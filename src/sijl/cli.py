@@ -139,6 +139,36 @@ def _load(config: Path | None, flags: dict[str, object]) -> Loaded:
         _fail(str(exc), EXIT_USAGE)
 
 
+def _git(loaded: Loaded) -> GitRunner:
+    """The runner of every command that reads authors: with your personal mailmap when
+    `identity.mailmap` is set (issue #15). The file is checked first, because git ignores one it
+    cannot read without a word, and nothing it maps would count (ADR 0013)."""
+    given = loaded.settings.mailmap
+    if not given:
+        return GitRunner()
+    path = Path(given).expanduser()
+    if not path.exists():
+        reason = "it does not exist"
+    elif not path.is_file():
+        reason = "it is a folder" if path.is_dir() else "it is not a regular file"
+    else:
+        try:
+            with path.open("rb"):
+                return GitRunner(mailmap=path)
+        except OSError as exc:
+            reason = exc.strerror or "it cannot be opened"
+    source = loaded.sources["identity.mailmap"]
+    where = (
+        f"set by ${source.removeprefix('env ')}"
+        if source.startswith("env ")
+        else (f"set in {loaded.path}")
+    )
+    _fail(
+        printable(f"identity.mailmap — {given} is not a file Sijl can read ({reason}); {where}"),
+        EXIT_USAGE,
+    )
+
+
 def _missing(what: str, flag: str, key: str, loaded: Loaded) -> NoReturn:
     raise typer.BadParameter(
         printable(f"give {what} — with {flag}, or set {key} in {loaded.path}"),
@@ -285,7 +315,7 @@ def _summary(loaded: Loaded) -> Report:
     today = _today()
     window = _window(loaded, today)
 
-    git = GitRunner()
+    git = _git(loaded)
     try:
         git.require_version()
         summary = build_report(
@@ -640,7 +670,7 @@ def digest_command(
     if target is not None:  # report's --out rules: never into a repository unless
         _out(lambda: check_out(target, scanned, cwd=Path.cwd()), target)  # exactly given
     try:  # everyone in the scanned repositories' history, so their names can be found
-        redactor = None if no_redact else digests.redactor_for(summary, git=GitRunner())
+        redactor = None if no_redact else digests.redactor_for(summary, git=_git(loaded))
     except GitError as exc:
         _fail(str(exc), EXIT_GIT)
     prompt = len(digests.PROMPT) + 1 if with_prompt else 0  # with_prompt() adds a blank line
@@ -896,7 +926,7 @@ def identities(
     if not settings.roots and not settings.repos:
         _missing("a folder to search or a repository", "--root", "scan.roots", loaded)
     window = _window(loaded, today, all_time=True)
-    git = GitRunner()
+    git = _git(loaded)
     try:
         git.require_version()
         found = build_listing(
@@ -1456,7 +1486,7 @@ def ask_command(
             kept = _KeptRequests(keep_at, found)
         try:  # everyone in the scanned repositories' history, as `digest` does
             redactor = (
-                digests.redactor_for(summary, git=GitRunner()) if settings.ai_redact else None
+                digests.redactor_for(summary, git=_git(loaded)) if settings.ai_redact else None
             )
         except GitError as exc:
             _fail(str(exc), EXIT_GIT)

@@ -1,0 +1,207 @@
+"""`identity.mailmap` (issue #15): one mailmap file of your own, applied to every repository
+Sijl reads, as `git -c mailmap.file=…` does. git parses it; Sijl only checks that it is a file it
+can read, since git ignores a missing one without a word (ADR 0013).
+
+The scenario: Alex once committed from an old laptop under another address. No repository's
+own `.mailmap` says so, so those commits are missed unless Alex's personal mailmap maps them.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from sijl.cli import app
+from sijl.config import InvalidSetting, Settings, load_settings
+from sijl.git import GitRunner
+from tests.gitfactory import COLLEAGUE, ME, PERIOD_ARGS, RepoBuilder, Who
+
+OLD_LAPTOP = Who("Alex Example", "alex@old-laptop.example.test")
+OLD_SAM = Who("S. C.", "sam.old@acme.test")  # Sam, under an address Sam no longer uses
+runner = CliRunner()
+
+
+def mailmap(tmp_path: Path, *lines: str) -> Path:
+    path = tmp_path / "personal" / "mailmap"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    return path
+
+
+def config(tmp_path: Path, mailmap_path: str) -> Path:
+    path = tmp_path / "config.toml"
+    path.write_text(f'[identity]\nmailmap = "{mailmap_path}"\n', encoding="utf-8")
+    return path
+
+
+MINE = f"{ME.name} <{ME.email}> <{OLD_LAPTOP.email}>"  # the old laptop is Alex
+
+
+@pytest.fixture
+def repos(tmp_path) -> Path:
+    app_repo = RepoBuilder(tmp_path / "repos" / "app")
+    app_repo.commit("feat: from the work laptop", at="2026-05-04T10:00:00+02:00")
+    app_repo.commit("feat: from the old laptop", at="2026-05-05T10:00:00+02:00", who=OLD_LAPTOP)
+    return tmp_path / "repos"
+
+
+def counted(*args: str) -> int:
+    result = runner.invoke(app, ["report", *args, "--format", "json", *PERIOD_ARGS])
+    assert result.exit_code == 0, result.output
+    return json.loads(result.stdout)["totals"]["commits"]
+
+
+def report_args(repos: Path) -> list[str]:
+    return ["--root", str(repos), "--author-email", ME.email]
+
+
+# ------------------------------------------------------------------------------- the setting
+
+
+def test_the_setting_is_read_from_the_file_and_the_environment(tmp_path):
+    file = config(tmp_path, "~/sijl/mailmap")
+    loaded = load_settings(config=file, env={}, flags={})
+    assert loaded.settings.mailmap == "~/sijl/mailmap"  # as written; ~ is expanded where used
+    assert loaded.sources["identity.mailmap"] == "file"
+    loaded = load_settings(config=file, env={"SIJL_MAILMAP": "/etc/m"}, flags={})
+    assert loaded.settings.mailmap == "/etc/m"
+
+
+@pytest.mark.parametrize("path", ["mailmap", "./mailmap", "conf/mailmap", "../mailmap"])
+def test_a_relative_path_is_refused(path):
+    """git reads the file from inside each repository: a relative path would name a different
+    file in each."""
+    with pytest.raises(InvalidSetting, match=r"identity\.mailmap") as caught:
+        Settings(mailmap=path)
+    assert caught.value.key == "identity.mailmap"
+
+
+@pytest.mark.parametrize("path", ["/opt/sijl/mailmap", "~/.config/sijl/mailmap"])
+def test_a_whole_path_or_one_from_home_is_taken(path):
+    assert Settings(mailmap=path).mailmap == path
+
+
+# -------------------------------------------------------------------------------- the runner
+
+
+def test_the_runner_hands_the_file_to_git_after_the_safe_settings(tmp_path):
+    seen: list[list[str]] = []
+
+    def run(args, **kwargs):
+        seen.append(args)
+        return subprocess.CompletedProcess(args, 0, b"", b"")
+
+    file = mailmap(tmp_path, MINE)
+    GitRunner(runner=run, mailmap=file).run(tmp_path, "log")
+    GitRunner(runner=run).run(tmp_path, "log")
+    with_file, without = seen
+    at = with_file.index(f"mailmap.file={file}")
+    assert with_file[at - 1] == "-c" and with_file.index("core.fsmonitor=false") < at
+    assert with_file[-1] == "log"  # the command's own arguments come last
+    assert not any(arg.startswith("mailmap.file=") for arg in without)
+
+
+# ------------------------------------------------------------------------------ the report
+
+
+def test_a_commit_only_the_personal_mailmap_maps_is_counted_as_yours(tmp_path, repos):
+    assert counted(*report_args(repos)) == 1  # the old laptop's commit is missed
+    file = config(tmp_path, str(mailmap(tmp_path, MINE)))
+    assert counted(*report_args(repos), "--config", str(file)) == 2
+
+
+def test_home_is_expanded(tmp_path, repos, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    mailmap(tmp_path, MINE)
+    file = config(tmp_path, "~/personal/mailmap")
+    assert counted(*report_args(repos), "--config", str(file)) == 2
+
+
+def test_the_repositorys_own_mailmap_still_applies_beside_it(tmp_path, repos):
+    phone = Who("Alex Example", "alex@phone.example.test")
+    app_repo = RepoBuilder.existing(repos / "app")
+    app_repo.commit("fix: from the phone", at="2026-05-06T10:00:00+02:00", who=phone)
+    (repos / "app" / ".mailmap").write_text(f"<{ME.email}> <{phone.email}>\n")
+    file = config(tmp_path, str(mailmap(tmp_path, MINE)))
+    assert counted(*report_args(repos), "--config", str(file)) == 3
+
+
+def test_for_an_address_both_map_the_personal_mailmap_wins(tmp_path, repos):
+    """git's own order: the repository's `.mailmap`, then `mailmap.file`, whose line wins."""
+    (repos / "app" / ".mailmap").write_text(f"{COLLEAGUE.name} <{COLLEAGUE.email}> "
+                                            f"<{OLD_LAPTOP.email}>\n")  # fmt: skip
+    assert counted(*report_args(repos)) == 1
+    file = config(tmp_path, str(mailmap(tmp_path, MINE)))
+    assert counted(*report_args(repos), "--config", str(file)) == 2
+
+
+# ---------------------------------------------------------------- a file git would ignore
+
+
+def _unusable(tmp_path: Path, how: str) -> str:
+    if how == "missing":
+        return str(tmp_path / "no-such-mailmap")
+    if how == "folder":
+        (tmp_path / "a-folder").mkdir()
+        return str(tmp_path / "a-folder")
+    locked = mailmap(tmp_path, MINE)
+    locked.chmod(0)
+    return str(locked)
+
+
+@pytest.mark.parametrize("how", ["missing", "folder", "unreadable"])
+def test_a_file_git_would_ignore_is_a_configuration_error(tmp_path, repos, how):
+    if how == "unreadable" and os.geteuid() == 0:
+        pytest.skip("root reads any file")
+    file = config(tmp_path, _unusable(tmp_path, how))
+    result = runner.invoke(app, ["report", *report_args(repos), "--config", str(file),
+                                 *PERIOD_ARGS])  # fmt: skip
+    assert result.exit_code == 2, result.output
+    said = " ".join(result.stderr.split())
+    assert "identity.mailmap" in said and "is not a file Sijl can read" in said
+    assert f"set in {file}" in said and result.stdout == ""
+
+
+def test_the_error_names_the_environment_variable_when_it_set_the_path(tmp_path, repos):
+    missing = str(tmp_path / "no-such-mailmap")
+    result = runner.invoke(app, ["report", *report_args(repos), *PERIOD_ARGS],
+                           env={"SIJL_MAILMAP": missing})  # fmt: skip
+    assert result.exit_code == 2, result.output
+    said = " ".join(result.stderr.split())
+    assert "is not a file Sijl can read" in said and "set by $SIJL_MAILMAP" in said
+
+
+# ------------------------------------------------------------- identities and the digest
+
+
+def test_identities_shows_the_address_as_written_and_as_mapped(tmp_path, repos):
+    file = config(tmp_path, str(mailmap(tmp_path, MINE)))
+    result = runner.invoke(app, ["identities", *report_args(repos), "--config", str(file),
+                                 "--json", "--all-time"])  # fmt: skip
+    assert result.exit_code == 0, result.output
+    rows = {row["address"]: row for row in json.loads(result.stdout)["rows"]}
+    old = rows[OLD_LAPTOP.email]
+    assert old["mailmap"] == [{"address": ME.email, "repository": "app"}]
+
+
+def test_the_digest_redacts_a_name_only_the_personal_mailmap_gives(tmp_path, repos):
+    """Sam once committed as "S. C."; Alex's mailmap gives Sam's name. The digest's redactor reads
+    every name after the mailmaps, so "Sam Colleague" in Alex's subject is replaced too."""
+    app_repo = RepoBuilder.existing(repos / "app")
+    app_repo.commit("docs: setup notes", at="2026-05-07T10:00:00+02:00", who=OLD_SAM)
+    app_repo.commit(f"fix: the review notes from {COLLEAGUE.name}", at="2026-05-08T10:00:00+02:00")
+    sams = f"{COLLEAGUE.name} <{COLLEAGUE.email}> <{OLD_SAM.email}>"
+
+    def digest(*more: str) -> str:
+        result = runner.invoke(app, ["digest", *report_args(repos), *PERIOD_ARGS, *more])
+        assert result.exit_code == 0, result.output
+        return result.stdout
+
+    assert COLLEAGUE.name in digest()  # unknown to Sijl: no commit carries the name
+    file = config(tmp_path, str(mailmap(tmp_path, MINE, sams)))
+    assert COLLEAGUE.name not in digest("--config", str(file))
