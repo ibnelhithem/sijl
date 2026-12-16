@@ -138,6 +138,20 @@ def test_notes_of_the_oldest_version_stop_before_the_link_references() -> None:
     assert release.release_notes(GOOD, "1.0.0") == "### Added\n\n- The first release."
 
 
+def test_the_notes_links_point_at_the_tags_files() -> None:
+    """The GitHub release page resolves a relative link against its own address, so
+    `docs/export.md` would lead nowhere: each one points at the file as the tag has it, as on
+    PyPI. Absolute links and anchors stay."""
+    text = GOOD.replace(
+        "- `sijl ask`.",
+        "- `sijl ask` ([docs/ai.md](docs/ai.md#cost)); see [uv](https://docs.astral.sh/uv/).",
+    )
+    assert release.release_notes(text, "1.1.0").splitlines()[2] == (
+        "- `sijl ask` ([docs/ai.md](https://github.com/ibnelhithem/sijl/blob/v1.1.0/docs/ai.md"
+        "#cost)); see [uv](https://docs.astral.sh/uv/)."
+    )
+
+
 def test_notes_for_a_version_without_a_section_fail() -> None:
     with pytest.raises(release.ReleaseError, match=r"no section for 2\.0\.0") as caught:
         release.release_notes(GOOD, "2.0.0")
