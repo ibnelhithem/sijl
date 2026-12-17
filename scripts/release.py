@@ -69,6 +69,12 @@ def read_version(pyproject: Path) -> str:
 def readme_for_pypi(text: str, tag: str) -> str:
     """The copy PyPI shows: each relative Markdown link points at this tag. Absolute links stay.
     The README stored in the repository is not changed."""
+    return links_at_tag(text, tag)
+
+
+def links_at_tag(text: str, tag: str) -> str:
+    """`text` with each relative Markdown link pointing at the file as `tag` has it on GitHub;
+    absolute links stay. For pages read away from the repository: PyPI's, the release's."""
     prefix = f"https://github.com/ibnelhithem/sijl/blob/{tag}/"
 
     def rewrite(match: re.Match[str]) -> str:
@@ -200,12 +206,14 @@ def changelog_sections(text: str) -> list[Section]:
 
 
 def release_notes(text: str, version: str) -> str:
-    """The body of the version's section: what the GitHub release says."""
+    """The body of the version's section: what the GitHub release says. Its relative links point
+    at the files as the tag `v<version>` has them, as on PyPI: the release page would resolve
+    `docs/export.md` against its own address."""
     for section in changelog_sections(text):
         if section.name == version:
             if not section.body:
                 raise ReleaseError(f"CHANGELOG.md's section for {version} is empty")
-            return section.body
+            return links_at_tag(section.body, f"v{version}")
     raise ReleaseError(
         f"CHANGELOG.md has no section for {version}: move the [Unreleased] entries under a new "
         f"heading '## [{version}] - YYYY-MM-DD' (the release day) and add its link reference"

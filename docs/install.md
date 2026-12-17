@@ -1,8 +1,8 @@
 # Install, upgrade and uninstall
 
 Sijl is installed with one command, from PyPI, as a small stand-alone program on your computer.
-Every release has a version number (such as `1.0.2`), and `sijl --version` always tells you
-which one you are running — it is the same number as the release's name on GitHub (`v1.0.2`).
+Every release has a version number (such as `1.1.0`), and `sijl --version` always tells you
+which one you are running — it is the same number as the release's name on GitHub (`v1.1.0`).
 
 ## Why it is installed this way
 
@@ -37,12 +37,12 @@ uv tool install sijl
 
 This installs the newest release.
 
-**One exact version.** Name it. Keep the quotes: a range such as `"sijl>=1.0.2"` needs them,
+**One exact version.** Name it. Keep the quotes: a range such as `"sijl>=1.1.0"` needs them,
 or the shell reads `>` as a redirect. To move on from a pinned version, install the next one
 you choose the same way.
 
 ```bash
-uv tool install "sijl==1.0.2"
+uv tool install "sijl==1.1.0"
 ```
 
 **From a git tag.** The same releases can be installed from the repository. Pick the tag on
@@ -50,20 +50,20 @@ the [*Releases*](https://github.com/ibnelhithem/sijl/releases) page (or the top 
 [`CHANGELOG.md`](../CHANGELOG.md)):
 
 ```bash
-uv tool install git+https://github.com/ibnelhithem/sijl@v1.0.2
+uv tool install git+https://github.com/ibnelhithem/sijl@v1.1.0
 ```
 
 The part after `@` is the version to install. If you prefer git over SSH:
 
 ```bash
-uv tool install git+ssh://git@github.com/ibnelhithem/sijl@v1.0.2
+uv tool install git+ssh://git@github.com/ibnelhithem/sijl@v1.1.0
 ```
 
 If you use an SSH shortcut for a second GitHub account (a `Host github-alt` entry in
 `~/.ssh/config`), put the shortcut where `github.com` was:
 
 ```bash
-uv tool install git+ssh://git@github-alt/ibnelhithem/sijl@v1.0.2
+uv tool install git+ssh://git@github-alt/ibnelhithem/sijl@v1.1.0
 ```
 
 **With pip.** `pip install sijl` works too, but only inside a virtual environment.
@@ -77,8 +77,8 @@ any release.
 ## Check it works
 
 ```bash
-sijl --version          # sijl 1.0.2 — the version you are running
-uv tool list            # sijl v1.0.2, and the command it installed
+sijl --version          # sijl 1.1.0 — the version you are running
+uv tool list            # sijl v1.1.0, and the command it installed
 ```
 
 **`sijl: command not found`?** The folder uv puts commands in is not on your `PATH` yet. Run
@@ -98,7 +98,7 @@ uv replaces the old version with the newest release; your configuration file is 
 Read the new version's section in [`CHANGELOG.md`](../CHANGELOG.md) (or its release page) to
 see what changed.
 
-If you pinned a version (`"sijl==1.0.2"`) or installed from a git tag, `uv tool upgrade sijl`
+If you pinned a version (`"sijl==1.1.0"`) or installed from a git tag, `uv tool upgrade sijl`
 answers "Nothing to upgrade". That install stays where you put it. Install the version you
 want next with the same command you used before.
 
@@ -131,14 +131,14 @@ you want them gone.
 ## Install from a downloaded file
 
 Each release page on GitHub also carries two files: a **wheel**
-(`sijl-1.0.2-py3-none-any.whl`) and the source archive (`sijl-1.0.2.tar.gz`). These are
+(`sijl-1.1.0-py3-none-any.whl`) and the source archive (`sijl-1.1.0.tar.gz`). These are
 the exact files that were published to PyPI. Download one (in a browser, or with
-`gh release download v1.0.2 --repo ibnelhithem/sijl`) and install it directly:
+`gh release download v1.1.0 --repo ibnelhithem/sijl`) and install it directly:
 
 ```bash
-uv tool install ./sijl-1.0.2-py3-none-any.whl
+uv tool install ./sijl-1.1.0-py3-none-any.whl
 # or
-uv tool install ./sijl-1.0.2.tar.gz
+uv tool install ./sijl-1.1.0.tar.gz
 ```
 
 This needs no git access to GitHub at install time; uv still downloads Sijl's libraries from
@@ -170,7 +170,7 @@ Nothing to configure for the install itself. uv decides where things go:
 
 - **The newest release, until you pin one.** `uv tool install sijl` follows PyPI. Nothing
   updates by itself, and nothing checks for updates in the background: you run
-  `uv tool upgrade sijl` when you want the newer release. A pin (`"sijl==1.0.2"`) or a git
+  `uv tool upgrade sijl` when you want the newer release. A pin (`"sijl==1.1.0"`) or a git
   tag stays on that version until you install another.
 - **Libraries are chosen when you install.** Sijl's own code is exactly the release's, but
   the libraries it uses (Typer, Rich, Jinja2) are the newest versions its rules allow on the day

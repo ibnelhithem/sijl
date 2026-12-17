@@ -9,6 +9,8 @@ New entries go under **[Unreleased]**; a release moves them under the new versio
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-16
+
 ### Added
 
 - `sijl identities` lists every author address in your repositories, with its commits in the period and what adding it to `identity.emails` would add to your report, counted the way `sijl report` counts. It works before any address is configured, marks the address git commits with (`user.email`), and prints `--json` too. `--all-time` reads the whole history.
@@ -131,7 +133,8 @@ record.
 - **`sijl report --help`** says what a report needs (your emails, a folder, a period — unless
   the config file sets them) and shows an example.
 
-[Unreleased]: https://github.com/ibnelhithem/sijl/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/ibnelhithem/sijl/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/ibnelhithem/sijl/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/ibnelhithem/sijl/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/ibnelhithem/sijl/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/ibnelhithem/sijl/releases/tag/v1.0.0
