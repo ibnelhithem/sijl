@@ -9,7 +9,7 @@ New entries go under **[Unreleased]**; a release moves them under the new versio
 
 ## [Unreleased]
 
-## [1.1.0] - 2026-12-16
+## [1.1.0] - 2026-12-17
 
 ### Added
 
