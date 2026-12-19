@@ -36,6 +36,7 @@ from sijl.git import (
     PEOPLE_FORMAT,
     GitError,
     GitRunner,
+    mailmapped,
     parse_log_z,
     parse_people_z,
     parse_worktrees_z,
@@ -292,12 +293,16 @@ def github_commits(
 
 
 def authors_of(history: Iterable[RawCommit]) -> set[tuple[str, str]]:
-    """(name, email) of each commit's author, as written and after .mailmap, and of each person a
-    `Co-authored-by: Name <address>` trailer names — the address "" when it has none."""
+    """(name, email) of each commit's author, as written and after the mailmaps (`mailmapped()`:
+    the name only when a mailmap gave it), and of each person a `Co-authored-by: Name <address>`
+    trailer names — the address "" when it has none."""
     found: set[tuple[str, str]] = set()
     for commit in history:
-        found.add((commit.author_name_raw, commit.author_email_raw))
-        found.add((commit.author_name, commit.author_email))
+        written = (commit.author_name_raw, commit.author_email_raw)
+        found.add(written)
+        mapped = mailmapped(written, (commit.author_name, commit.author_email))
+        if mapped is not None:
+            found.add(mapped)
         for key, value in commit.trailers:
             if key == "co-authored-by":
                 name, _, rest = value.partition("<")

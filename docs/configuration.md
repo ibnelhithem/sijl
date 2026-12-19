@@ -46,6 +46,7 @@ name = "Your Name"                 # optional: the report's title; default is th
 
 [identity]
 emails = ["you@example.com", "12345+you@users.noreply.github.com"]
+mailmap = "~/.config/sijl/mailmap"  # optional: old addresses of yours, mapped in every repository
 
 [scan]
 roots = ["~/code/work", "~/code/personal"]  # folders searched for repositories
@@ -106,6 +107,7 @@ Each setting can come from four places; a later one wins:
 |---|---|---|---|
 | Your name | `person.name` | `SIJL_NAME` | — |
 | Your emails | `identity.emails` | `SIJL_EMAILS` (comma-separated) | `--author-email` (repeatable) |
+| Your own mailmap file | `identity.mailmap` | `SIJL_MAILMAP` | — |
 | Folders to search | `scan.roots` | `SIJL_ROOTS` (comma-separated) | `--root` (repeatable) |
 | Repositories | `scan.repos` | `SIJL_REPOS` (comma-separated) | `--repo` (repeatable) |
 | Search depth | `scan.max_depth` | `SIJL_MAX_DEPTH` | — |
@@ -203,6 +205,64 @@ counted as tickets, and *Caveats* say how many there were.
 - On the command line, `--jira-project PROJ --jira-project OPS` **replaces** the list in the
   file for that run, like every other list flag.
 - Empty (the default) means no tickets are counted; the report suggests projects instead.
+
+### Your own mailmap (`identity.mailmap`)
+
+Sijl finds your commits by your addresses. A repository's own `.mailmap` file can say that an
+old address is yours, but most repositories have none, and Sijl never writes into a repository
+to add one. A mailmap of your own does it once, for every repository Sijl reads:
+
+```toml
+[identity]
+emails = ["alex@example.test"]
+mailmap = "~/.config/sijl/mailmap"
+```
+
+The file is in git's own mailmap format, one line per address
+([gitmailmap](https://git-scm.com/docs/gitmailmap)):
+
+```
+Alex Doe <alex@example.test> <alex@old-laptop.example.test>
+Alex Doe <alex@example.test> <alex@personal.example.test>
+```
+
+A commit written as `alex@old-laptop.example.test` now counts as yours in every repository,
+exactly as if each one's `.mailmap` said so. `sijl identities` shows it as
+`already counted through .mailmap`.
+
+- **git reads it**, as `git -c mailmap.file=… log` would; Sijl only checks that it is a file it
+  can read, and never writes it, copies it into a repository, or sends it anywhere.
+- **Which one wins**: git reads the repository's own `.mailmap` first (in a bare repository,
+  `HEAD:.mailmap`), then yours, and your line replaces the repository's line for the same old
+  address. Two exceptions, both git's rule:
+  - a line that names an old name **and** an old address (`… Alex Example <alex@old…>`) is
+    preferred over one that names the address alone, wherever each is: when a repository's
+    `.mailmap` maps `Alex Example <alex@old…>` elsewhere, write your line with the old name
+    too (`Alex Doe <alex@example.test> Alex Example <alex@old-laptop.example.test>`);
+  - your line without a new name (`<alex@example.test> <alex@old-laptop.example.test>`) changes
+    only the address, and keeps the name the repository's line or the commit gives.
+
+  Every other line of both applies.
+- **A line that maps an address alone does not make a name yours.** With
+  `<alex@example.test> <pair@station.test>`, the commits made at a shared station count as
+  yours, but the names written in them stay their writers': the digest still replaces them. A
+  name is yours only when it was written with one of your addresses, or when a mailmap line
+  gives it together with one (`Alex Doe <alex@example.test> <pair@station.test>`).
+- **A whole path**, or one from your home folder (`~/…`). A relative path is refused: git reads
+  the file from inside each repository, so it would be a different file in each.
+- **A file Sijl cannot read stops the run** (exit code 2) with a message naming
+  `identity.mailmap` and where it was set: a missing file, a folder, one without read
+  permission, or a path that cannot be looked at. git itself would skip a missing file or a
+  folder without a word, and only warn about an unreadable one on its error stream, which Sijl
+  does not show: nothing the file maps would count.
+- **`mailmap.file` in your git config** (`~/.gitconfig`) is already applied to Sijl's reads, as
+  to every `git log` you run. When `identity.mailmap` is set, it replaces that one for Sijl: git
+  reads one `mailmap.file`.
+- **A name your mailmap gives to someone's commits** is redacted in the digest like any other
+  name, since the digest reads every author and committer after the mailmaps. A name in the
+  file for an address with no commit in your repositories is never read, and `Co-authored-by`
+  lines are not mapped by git at all.
+- Also `SIJL_MAILMAP`. Empty (the default) means no mailmap of your own.
 
 ### Links to your Jira (`jira.base_url`)
 

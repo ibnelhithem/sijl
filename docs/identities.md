@@ -121,7 +121,9 @@ most commits, then by address, so two runs over the same history print the same 
 - **`adding it adds N`** — how much the report's total grows when you add this address. When
   the address is configured the row says **`counted`** instead.
 - **`(N already counted through .mailmap)`** — a repository's `.mailmap` file maps this address
-  onto one you have configured, so the report counts those commits already.
+  onto one you have configured, so the report counts those commits already. Here and below,
+  "`.mailmap`" includes your own mailmap file, when you set one
+  ([`identity.mailmap`](configuration.md#your-own-mailmap-identitymailmap)).
 - **`(N of them written as other addresses that .mailmap turns into this one)`** — the other way
   round: a `.mailmap` maps another address onto this one, so adding this address also counts
   those commits. They stay listed in their own row; only this number includes them.

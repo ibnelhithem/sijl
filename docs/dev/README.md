@@ -22,7 +22,9 @@ For people changing Sijl's code. User-facing docs live one level up in [`docs/`]
     ([ADR 0010](decisions/0010-the-report-as-json.md),
     [ADR 0012](decisions/0012-the-report-as-csv.md));
   - [`ai.Session` and `sijl ask`'s previews](code/ask-previews.md): saved and kept requests
-    ([ADR 0011](decisions/0011-keep-the-requests-sent.md)).
+    ([ADR 0011](decisions/0011-keep-the-requests-sent.md));
+  - [`git.py`](code/git.md): the command line every git call gets, and your own mailmap
+    ([ADR 0013](decisions/0013-a-personal-mailmap.md)).
 
 ## How Sijl fits together
 

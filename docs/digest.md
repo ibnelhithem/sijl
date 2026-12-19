@@ -189,8 +189,10 @@ digest's header does, and counts every key-like id as such.
 - **Which names Sijl knows:** everyone in the whole history of the repositories it read, of any
   date — everyone who wrote or committed a change, and everyone a commit message's closing lines
   name (`Co-authored-by`, `Reviewed-by`, `Signed-off-by`, `Acked-by`, `Reported-by`, …). A name is
-  yours only when it was committed with one of your email addresses, so a colleague whose name
-  looks like yours is still replaced. Sijl tells you how many names it knows.
+  yours only when it was committed with one of your email addresses, or a mailmap line gives it
+  together with one, so a colleague whose name looks like yours is still replaced, and so is a
+  name a mailmap line keeps while mapping only its address to yours
+  ([`identity.mailmap`](configuration.md#your-own-mailmap-identitymailmap)). Sijl tells you how many names it knows.
 - **However a name is written:** with or without its accents (`José García`, `Jose Garcia`), with
   a curly apostrophe or a typographic hyphen (`O’Brien`, `Jean‐Luc`), in capitals, split over two
   lines, or in full-width letters.

@@ -22,11 +22,13 @@ whole to a private file (`_PreviewFiles`) and a summary is shown.
 
 import atexit
 import contextlib
+import errno
 import inspect
 import os
 import shlex
 import shutil
 import signal
+import stat
 import sys
 import tempfile
 from collections.abc import Callable
@@ -137,6 +139,52 @@ def _load(config: Path | None, flags: dict[str, object]) -> Loaded:
         return load_settings(config=config, env=os.environ, flags=flags)
     except ConfigError as exc:
         _fail(str(exc), EXIT_USAGE)
+
+
+def _git(loaded: Loaded) -> GitRunner:
+    """The runner of every command that reads authors: with your personal mailmap when
+    `identity.mailmap` is set (issue #15). The file is checked first, because git ignores one it
+    cannot read without a word, and nothing it maps would count (ADR 0013)."""
+    given = loaded.settings.mailmap
+    if not given:
+        return GitRunner()
+    path = Path(given).expanduser()  # Settings has checked that it expands
+    reason = _unreadable(path)
+    if reason is None:
+        return GitRunner(mailmap=path)
+    source = loaded.sources["identity.mailmap"]
+    if source.startswith("env "):
+        where = f"set by ${source.removeprefix('env ')}"
+    else:
+        where = f"set in {loaded.path}"
+    shown = given if str(path) == given else f"{given} ({path})"
+    _fail(
+        printable(f"identity.mailmap — {shown} is not a file Sijl can read ({reason}); {where}"),
+        EXIT_USAGE,
+    )
+
+
+def _unreadable(path: Path) -> str | None:
+    """Why git could not read the file at `path`, or None when it can. One `stat` first: only a
+    regular file is opened, as opening a FIFO would wait for a writer. The file is opened and
+    closed, never read: its format is git's to parse."""
+    try:
+        found = path.stat()
+    except ValueError:  # a NUL in the path: no file has that name
+        return "it does not exist"
+    except OSError as exc:
+        if exc.errno in (errno.ENOENT, errno.ENOTDIR):
+            return "it does not exist"
+        return exc.strerror or "it cannot be looked at"
+    if stat.S_ISDIR(found.st_mode):
+        return "it is a folder"
+    if not stat.S_ISREG(found.st_mode):
+        return "it is not a regular file"
+    try:
+        with path.open("rb"):
+            return None
+    except OSError as exc:
+        return exc.strerror or "it cannot be opened"
 
 
 def _missing(what: str, flag: str, key: str, loaded: Loaded) -> NoReturn:
@@ -285,7 +333,7 @@ def _summary(loaded: Loaded) -> Report:
     today = _today()
     window = _window(loaded, today)
 
-    git = GitRunner()
+    git = _git(loaded)
     try:
         git.require_version()
         summary = build_report(
@@ -640,7 +688,7 @@ def digest_command(
     if target is not None:  # report's --out rules: never into a repository unless
         _out(lambda: check_out(target, scanned, cwd=Path.cwd()), target)  # exactly given
     try:  # everyone in the scanned repositories' history, so their names can be found
-        redactor = None if no_redact else digests.redactor_for(summary, git=GitRunner())
+        redactor = None if no_redact else digests.redactor_for(summary, git=_git(loaded))
     except GitError as exc:
         _fail(str(exc), EXIT_GIT)
     prompt = len(digests.PROMPT) + 1 if with_prompt else 0  # with_prompt() adds a blank line
@@ -896,7 +944,7 @@ def identities(
     if not settings.roots and not settings.repos:
         _missing("a folder to search or a repository", "--root", "scan.roots", loaded)
     window = _window(loaded, today, all_time=True)
-    git = GitRunner()
+    git = _git(loaded)
     try:
         git.require_version()
         found = build_listing(
@@ -1456,7 +1504,7 @@ def ask_command(
             kept = _KeptRequests(keep_at, found)
         try:  # everyone in the scanned repositories' history, as `digest` does
             redactor = (
-                digests.redactor_for(summary, git=GitRunner()) if settings.ai_redact else None
+                digests.redactor_for(summary, git=_git(loaded)) if settings.ai_redact else None
             )
         except GitError as exc:
             _fail(str(exc), EXIT_GIT)
